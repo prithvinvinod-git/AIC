@@ -73,7 +73,7 @@ function sectionTitle(text: string): Content {
         // "|" renders as a clean terracotta bar in Roboto; fancy block/star/
         // arrow glyphs are missing from pdfmake's bundled Roboto (tofu boxes).
         text: "|",
-        fontSize: 15,
+        fontSize: 9.5,
         bold: true,
         color: ACCENT,
         lineHeight: 0.8,
@@ -81,13 +81,13 @@ function sectionTitle(text: string): Content {
       {
         width: "*",
         text: text.toUpperCase(),
-        fontSize: 10,
+        fontSize: 8.5,
         bold: true,
         color: INK,
         characterSpacing: 1.2,
       },
     ],
-    margin: [0, 18, 0, 8] as [number, number, number, number],
+    margin: [0, 10, 0, 4] as [number, number, number, number],
   };
 }
 
@@ -102,7 +102,7 @@ function labelCell(text: string): Content {
 }
 
 function valueCell(text: string, bold = false): Content {
-  return { text: text || "—", color: INK, fontSize: 9, bold };
+  return { text: text || "—", color: INK, fontSize: 8.5, bold };
 }
 
 /** Two-pair-per-row meta grid with hairline row separators. */
@@ -118,15 +118,15 @@ function metaGrid(fields: [string, string][]): Content {
     ]);
   }
   return {
-    table: { widths: [92, "*", 92, "*"], body },
+    table: { widths: [84, "*", 84, "*"], body },
     layout: {
       hLineWidth: (row: number) => (row === 0 ? 0 : 0.5),
       vLineWidth: () => 0,
       hLineColor: () => LINE,
       paddingLeft: () => 0,
-      paddingRight: (col: number) => (col % 2 === 0 ? 10 : 0),
-      paddingTop: () => 5,
-      paddingBottom: () => 5,
+      paddingRight: (col: number) => (col % 2 === 0 ? 8 : 0),
+      paddingTop: () => 3,
+      paddingBottom: () => 3,
     },
   } as Content;
 }
@@ -145,9 +145,9 @@ function noteBox(heading: string, bodyText: string, fill = CREAM): Content {
                 bold: true,
                 color: ACCENT_DARK,
                 characterSpacing: 0.8,
-                margin: [0, 0, 0, 4],
+                margin: [0, 0, 0, 2],
               },
-              { text: bodyText, fontSize: 9.5, color: INK, lineHeight: 1.45 },
+              { text: bodyText, fontSize: 8.5, color: INK, lineHeight: 1.3 },
             ],
           },
         ],
@@ -159,12 +159,12 @@ function noteBox(heading: string, bodyText: string, fill = CREAM): Content {
       vLineWidth: () => 0.75,
       hLineColor: () => LINE,
       vLineColor: () => LINE,
-      paddingLeft: () => 12,
-      paddingRight: () => 12,
-      paddingTop: () => 10,
-      paddingBottom: () => 10,
+      paddingLeft: () => 9,
+      paddingRight: () => 9,
+      paddingTop: () => 4,
+      paddingBottom: () => 4,
     },
-    margin: [0, 0, 0, 4] as [number, number, number, number],
+    margin: [0, 0, 0, 2] as [number, number, number, number],
   } as Content;
 }
 
@@ -176,7 +176,7 @@ function ratingDots(rating: number): { text: { text: string; color: string; font
     text: Array.from({ length: 5 }, (_, i) => ({
       text: i < rating ? "●" : "○",
       color: i < rating ? ACCENT : FAINT,
-      fontSize: 11,
+      fontSize: 9,
     })),
   };
 }
@@ -206,16 +206,16 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
           stack: [
             {
               text: [
-                { text: "servox", fontSize: 24, bold: true, color: INK },
-                { text: ".", fontSize: 24, bold: true, color: ACCENT },
+                { text: "servox", fontSize: 13.5, bold: true, color: INK },
+                { text: ".", fontSize: 13.5, bold: true, color: ACCENT },
               ],
             },
             {
               text: "CAMPUS MAINTENANCE MANAGEMENT",
-              fontSize: 7.5,
+              fontSize: 6.5,
               color: MUTED,
               characterSpacing: 1.6,
-              margin: [0, 3, 0, 0],
+              margin: [0, 1, 0, 0],
             },
           ],
         },
@@ -225,7 +225,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
           stack: [
             {
               text: "MAINTENANCE RECEIPT",
-              fontSize: 12,
+              fontSize: 9.5,
               bold: true,
               color: ACCENT_DARK,
               characterSpacing: 1.4,
@@ -233,11 +233,11 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
             },
             {
               text: issue.issueNo || "—",
-              fontSize: 11,
+              fontSize: 9.5,
               bold: true,
               color: INK,
               alignment: "right",
-              margin: [0, 4, 0, 0],
+              margin: [0, 2, 0, 0],
             },
             {
               text: `Generated ${fmtDate(new Date().toISOString())}`,
@@ -251,8 +251,8 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
       ],
     },
     {
-      canvas: [{ type: "line", x1: 0, y1: 0, x2: 523, y2: 0, lineWidth: 2.5, lineColor: ACCENT }],
-      margin: [0, 12, 0, 16] as [number, number, number, number],
+      canvas: [{ type: "line", x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: 2.5, lineColor: ACCENT }],
+      margin: [0, 8, 0, 10] as [number, number, number, number],
     },
 
     // ── Status strip ──────────────────────────────────────────────────────
@@ -266,10 +266,10 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
                 labelCell("Current status"),
                 {
                   text: (STATUS_LABEL[issue.status] || issue.status).toUpperCase(),
-                  fontSize: 11,
+                  fontSize: 9.5,
                   bold: true,
                   color: tone.fg,
-                  margin: [0, 4, 0, 0],
+                  margin: [0, 2, 0, 0],
                 },
               ],
             },
@@ -280,17 +280,17 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
                   text: issue.priority
                     ? `P${issue.priority} · ${PRIORITY_LABEL[issue.priority] || ""}`
                     : "—",
-                  fontSize: 11,
+                  fontSize: 9.5,
                   bold: true,
                   color: INK,
-                  margin: [0, 4, 0, 0],
+                  margin: [0, 2, 0, 0],
                 },
               ],
             },
             {
               stack: [
                 labelCell("Reported on"),
-                { text: fmtDate(issue.createdAt), fontSize: 11, bold: true, color: INK, margin: [0, 4, 0, 0] },
+                { text: fmtDate(issue.createdAt), fontSize: 9.5, bold: true, color: INK, margin: [0, 2, 0, 0] },
               ],
             },
             {
@@ -298,10 +298,10 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
                 labelCell(isClosed ? "Resolution time" : "Elapsed time"),
                 {
                   text: dur(issue.createdAt, resolutionEnd || issue.updatedAt),
-                  fontSize: 11,
+                  fontSize: 9.5,
                   bold: true,
                   color: INK,
-                  margin: [0, 4, 0, 0],
+                  margin: [0, 2, 0, 0],
                 },
               ],
             },
@@ -314,27 +314,27 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
         vLineWidth: () => 0.75,
         hLineColor: () => LINE,
         vLineColor: () => LINE,
-        paddingLeft: () => 12,
-        paddingRight: () => 12,
-        paddingTop: () => 10,
-        paddingBottom: () => 10,
+        paddingLeft: () => 9,
+        paddingRight: () => 9,
+        paddingTop: () => 4,
+        paddingBottom: () => 4,
       },
     },
 
     // ── Title & description ───────────────────────────────────────────────
     {
       text: issue.title || "Untitled issue",
-      fontSize: 17,
+      fontSize: 13.5,
       bold: true,
       color: INK,
       lineHeight: 1.25,
-      margin: [0, 18, 0, 6] as [number, number, number, number],
+      margin: [0, 10, 0, 3] as [number, number, number, number],
     },
     {
       text: issue.description || "—",
-      fontSize: 10,
+      fontSize: 9,
       color: "#5C554A",
-      lineHeight: 1.5,
+      lineHeight: 1.35,
       margin: [0, 0, 0, 2] as [number, number, number, number],
     },
   ];
@@ -347,7 +347,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
           [
             {
               text: "!  SAFETY HAZARD — this issue was auto-escalated to leadership on detection.",
-              fontSize: 8.5,
+              fontSize: 8,
               bold: true,
               color: AMBER,
             },
@@ -360,12 +360,12 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
         vLineWidth: () => 0.75,
         hLineColor: () => "#EAD9B8",
         vLineColor: () => "#EAD9B8",
-        paddingLeft: () => 12,
-        paddingRight: () => 12,
-        paddingTop: () => 8,
-        paddingBottom: () => 8,
+        paddingLeft: () => 9,
+        paddingRight: () => 9,
+        paddingTop: () => 5,
+        paddingBottom: () => 5,
       },
-      margin: [0, 10, 0, 0] as [number, number, number, number],
+      margin: [0, 6, 0, 0] as [number, number, number, number],
     } as Content);
   }
 
@@ -387,7 +387,6 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
   if (issue.routing?.categoryName || staffNames.length > 0) {
     content.push(sectionTitle("Work assignment"));
     const assignFields: [string, string][] = [
-      ["Category", issue.routing?.categoryName || "—"],
       ["Assigned team", staffNames.length ? `${staffNames.length} worker${staffNames.length > 1 ? "s" : ""}` : "—"],
     ];
     if (staffNames.length > 0) assignFields.push(["Workers", staffNames.join(", ")]);
@@ -439,7 +438,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
       text: text.toUpperCase(),
       color: "white",
       bold: true,
-      fontSize: 7.5,
+      fontSize: 7,
       characterSpacing: 0.8,
       alignment,
     });
@@ -463,17 +462,17 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
                 : "Awaiting approval"
               : "Pending";
       reqBody.push([
-        { text: r.item, fontSize: 9, color: INK },
-        { text: String(r.qty), fontSize: 9, color: INK, alignment: "center" },
+        { text: r.item, fontSize: 8.5, color: INK },
+        { text: String(r.qty), fontSize: 8.5, color: INK, alignment: "center" },
         {
           text: statusText,
-          fontSize: 8.5,
+          fontSize: 8,
           color: approved ? SUCCESS : r.approvalStatus === "rejected" ? DANGER : MUTED,
           bold: approved,
         },
         {
           text: amount != null ? inr(amount) : "—",
-          fontSize: 9,
+          fontSize: 8.5,
           color: INK,
           alignment: "right",
         },
@@ -481,20 +480,20 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
     }
     if (approvedTotal > 0) {
       reqBody.push([
-        { text: "", fontSize: 9 },
-        { text: "", fontSize: 9 },
+        { text: "", fontSize: 8.5 },
+        { text: "", fontSize: 8.5 },
         {
           text: "TOTAL (APPROVED)",
-          fontSize: 8.5,
+          fontSize: 8,
           bold: true,
           color: ACCENT_DARK,
           characterSpacing: 0.5,
         },
-        { text: inr(approvedTotal), fontSize: 10, bold: true, color: INK, alignment: "right" },
+        { text: inr(approvedTotal), fontSize: 9, bold: true, color: INK, alignment: "right" },
       ]);
     }
     content.push({
-      table: { headerRows: 1, widths: ["*", 44, 150, 84], body: reqBody },
+      table: { headerRows: 1, widths: ["*", 40, 140, 76], body: reqBody },
       layout: {
         fillColor: (row: number) => {
           if (row === 0) return INK;
@@ -508,8 +507,8 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
           row === rows - 1 && approvedTotal > 0 ? ACCENT : LINE,
         paddingLeft: () => 8,
         paddingRight: () => 8,
-        paddingTop: () => 6,
-        paddingBottom: () => 6,
+        paddingTop: () => 4,
+        paddingBottom: () => 4,
       },
     } as unknown as Content);
   }
@@ -549,7 +548,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
     content.push({
       columns: [
         {
-          width: 150,
+          width: 130,
           stack: [
             labelCell("Rating"),
             {
@@ -558,13 +557,13 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
                 {
                   width: "auto",
                   text: `${issue.feedback.rating} / 5`,
-                  fontSize: 10,
+                  fontSize: 9,
                   bold: true,
                   color: INK,
                   margin: [8, 1, 0, 0],
                 },
               ],
-              margin: [0, 5, 0, 0],
+              margin: [0, 3, 0, 0],
             },
           ],
         },
@@ -576,10 +575,10 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
               text: issue.feedback.autoClosed
                 ? `Closed automatically on ${fmt(issue.feedback.givenAt)} (no reporter review).`
                 : issue.feedback.comment || "—",
-              fontSize: 9.5,
+              fontSize: 8.5,
               color: INK,
-              lineHeight: 1.4,
-              margin: [0, 4, 0, 0],
+              lineHeight: 1.3,
+              margin: [0, 2, 0, 0],
             },
           ],
         },
@@ -598,7 +597,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
           // glyphs — canvas ellipses break pdfmake 0.3.x layout, see above;
           // ⬤ is also missing from bundled Roboto, so use ● at larger size).
           text: "●",
-          fontSize: isLast ? 11 : 8,
+          fontSize: isLast ? 9 : 7,
           color: isLast ? ACCENT_DARK : ACCENT,
           alignment: "center",
         },
@@ -610,21 +609,21 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
                   ? [{ text: `${STATUS_LABEL[t.from]} > `, bold: true, color: INK }]
                   : []),
                 { text: STATUS_LABEL[t.to] || t.to, bold: true, color: ACCENT_DARK },
-                ...(t.isAuto ? [{ text: "  (auto)", color: FAINT, fontSize: 8 }] : []),
+                ...(t.isAuto ? [{ text: "  (auto)", color: FAINT, fontSize: 7 }] : []),
               ],
-              fontSize: 9.5,
+              fontSize: 8.5,
             },
             ...(t.note
-              ? [{ text: t.note, fontSize: 8.5, color: MUTED, margin: [0, 2, 0, 0] }]
+              ? [{ text: t.note, fontSize: 8, color: MUTED, margin: [0, 1, 0, 0] }]
               : []),
           ],
         },
         {
           stack: [
-            { text: fmt(t.at), fontSize: 8.5, color: INK, alignment: "right" },
+            { text: fmt(t.at), fontSize: 8, color: INK, alignment: "right" },
             {
               text: t.by?.name || "System",
-              fontSize: 8,
+              fontSize: 7.5,
               color: MUTED,
               alignment: "right",
               margin: [0, 2, 0, 0],
@@ -642,26 +641,26 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
         hLineColor: () => LINE,
         paddingLeft: (col: number) => (col === 0 ? 8 : 4),
         paddingRight: () => 8,
-        paddingTop: () => 6,
-        paddingBottom: () => 6,
+        paddingTop: () => 4,
+        paddingBottom: () => 4,
       },
     } as Content);
   }
 
   // ── Sign-off ────────────────────────────────────────────────────────────
   content.push({
-    canvas: [{ type: "line", x1: 0, y1: 0, x2: 523, y2: 0, lineWidth: 0.75, lineColor: LINE }],
-    margin: [0, 22, 0, 10] as [number, number, number, number],
+    canvas: [{ type: "line", x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: 0.75, lineColor: LINE }],
+    margin: [0, 12, 0, 6] as [number, number, number, number],
   });
   content.push({
     text: "This is a computer-generated maintenance receipt issued by Servox. It records the full handling history of the issue above and needs no signature. To follow this issue, keep your tracking token from the confirmation screen and use Track issue on the Servox home page.",
-    fontSize: 8,
+    fontSize: 7.5,
     color: MUTED,
-    lineHeight: 1.45,
+    lineHeight: 1.35,
   });
 
   return {
-    pageMargins: [36, 34, 36, 54],
+    pageMargins: [32, 26, 32, 38],
     background: () => ({
       canvas: [
         { type: "rect", x: 0, y: 0, w: 595.28, h: 5, color: ACCENT },
@@ -672,7 +671,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
       currentPage === 1
         ? { text: "", fontSize: 1 }
         : {
-            margin: [36, 14, 36, 0],
+            margin: [32, 10, 32, 0],
             columns: [
               {
                 text: [{ text: "servox", bold: true, color: INK }, { text: ".", bold: true, color: ACCENT }],
@@ -687,11 +686,11 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
             ],
           },
     footer: (currentPage: number, pageCount: number) => ({
-      margin: [36, 0, 36, 20],
+      margin: [32, 0, 32, 14],
       stack: [
         {
-          canvas: [{ type: "line", x1: 0, y1: 0, x2: 523, y2: 0, lineWidth: 0.75, lineColor: LINE }],
-          margin: [0, 0, 0, 8] as [number, number, number, number],
+          canvas: [{ type: "line", x1: 0, y1: 0, x2: 531, y2: 0, lineWidth: 0.75, lineColor: LINE }],
+          margin: [0, 0, 0, 5] as [number, number, number, number],
         },
         {
           columns: [
@@ -711,7 +710,7 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
       ],
     }),
     info: { title: `Maintenance receipt — ${issue.issueNo || ""}`, author: "Servox" },
-    defaultStyle: { font: "Roboto", fontSize: 9, color: INK, lineHeight: 1.35 },
+    defaultStyle: { font: "Roboto", fontSize: 8.5, color: INK, lineHeight: 1.25 },
     content,
   };
 }
