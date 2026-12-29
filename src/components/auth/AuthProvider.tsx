@@ -26,6 +26,27 @@ import { getAuthToken, setAuthToken, setTokenRefreshHandler } from "@/lib/client
 import { setOfflineUser, nuke } from "@/lib/offlineStore";
 import type { Role } from "@/lib/types";
 
+/** True when running as an installed app (Chrome PWA / WebAPK standalone,
+ *  iOS home-screen app, TWA). In standalone there is no browser chrome and
+ *  Chrome/Android cannot open a small popup window — signInWithPopup is
+ *  silently promoted to a full-screen Custom Tab on accounts.google.com,
+ *  away from the login UI (user-reported). The redirect flow is the
+ *  reliable path there: Google returns the user into the installed app. */
+export function isStandaloneApp(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches ||
+      window.matchMedia("(display-mode: minimal-ui)").matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
+      document.referrer.startsWith("android-app://")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export interface SessionClaims {
   role: Role;
   portal?: Role;
@@ -137,9 +158,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setReady(true);
       }
     });
-    // Consume a redirect sign-in result (popup-blocked fallback in
-    // loginWithGoogle). No-op on normal loads; onAuthStateChanged above
-    // picks the user up once the redirect credential lands.
+    // Consume a redirect sign-in result (installed-app Google flow, or the
+    // manual full-page button). No-op on normal loads; onAuthStateChanged
+    // above picks the user up once the redirect credential lands, and
+    // AppShell then runs onboarding / password setup as needed.
     void getRedirectResult(auth).catch(() => undefined);
     return unsub;
   }, [refreshClaims]);
@@ -175,16 +197,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginWithGoogle = useCallback(async (): Promise<SessionClaims> => {
-    // Popup over THIS page is the flow everywhere — desktop and mobile
-    // browser alike. The page never navigates away.
-    //
-    // Do NOT auto-fall-back to signInWithRedirect: on mobile browsers and
-    // in-app webviews Firebase silently swaps a "popup" for a full-page
-    // redirect (a full-screen Custom Tab on accounts.google.com, away from
-    // the login UI), which is exactly the broken experience users report.
-    // If the popup genuinely cannot open (auth/popup-blocked), surface that
-    // honestly and let the user choose the full-page option themselves via
-    // loginWithGoogleRedirect — see the login cards.
+    // Installed app (Chrome PWA standalone / WebAPK): Chrome cannot open a
+    // small popup window there — signInWithPopup becomes a full-screen
+    // Custom Tab on accounts.google.com and the user feels "redirected
+    // away from the login UI". Use the redirect flow instead: it leaves
+    // to Google and returns into the installed app, where
+    // getRedirectResult (on mount, above) + onAuthStateChanged complete
+    // the sign-in and AppShell shows onboarding/password setup as needed.
+    if (isStandaloneApp()) {
+      await signInWithRedirect(getClientAuth(), makeGoogleProvider());
+      // Browser is navigating away — callers must not treat this as a
+      // completed sign-in (same marker the login cards already handle).
+      throw Object.assign(new Error("Opening Google sign-in…"), {
+        code: "auth/redirect-initiated",
+      });
+    }
+    // Normal browser tab: popup over THIS page. The page never navigates.
+    // If the popup genuinely cannot open (auth/popup-blocked, e.g. an
+    // in-app webview), the error surfaces honestly and the login cards
+    // offer the explicit full-page option — never an automatic redirect.
     await signInWithPopup(getClientAuth(), makeGoogleProvider());
     return refreshClaims();
   }, [makeGoogleProvider, refreshClaims]);

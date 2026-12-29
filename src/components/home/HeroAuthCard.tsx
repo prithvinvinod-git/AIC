@@ -28,6 +28,8 @@ function friendlyAuthError(err: unknown): string {
     return "This domain isn't authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.";
   if (msg.includes("popup-blocked"))
     return "POPUP_BLOCKED";
+  if (msg.includes("redirect-initiated") || msg.includes("Opening Google sign-in"))
+    return "REDIRECT_INITIATED";
   if (msg.includes("popup-closed-by-user"))
     return "You closed the Google sign-in window. Tap Continue with Google to try again.";
   if (msg.includes("cancelled-popup-request"))
@@ -134,6 +136,11 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
       await onSuccess?.(session);
     } catch (err) {
       const friendly = friendlyAuthError(err);
+      if (friendly === "REDIRECT_INITIATED") {
+        // Installed-app flow: browser is leaving for Google and will return
+        // into the app — no error to show.
+        return;
+      }
       if (friendly === "POPUP_BLOCKED") {
         // Popup truly could not open (e.g. inside an in-app webview). Stay on
         // this page — offer the full-page sign-in as an explicit choice.

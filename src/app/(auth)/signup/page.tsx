@@ -26,6 +26,8 @@ function friendlyAuthError(err: unknown): string {
     return "This domain isn't authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.";
   if (msg.includes("popup-blocked"))
     return "POPUP_BLOCKED";
+  if (msg.includes("redirect-initiated") || msg.includes("Opening Google sign-in"))
+    return "REDIRECT_INITIATED";
   if (msg.includes("popup-closed-by-user"))
     return "You closed the Google sign-in window. Tap Continue with Google to try again.";
   if (msg.includes("cancelled-popup-request"))
@@ -128,6 +130,11 @@ export default function SignupPage() {
         }
       }
       const friendly = friendlyAuthError(err);
+      if (friendly === "REDIRECT_INITIATED") {
+        // Installed-app flow: browser is leaving for Google — no error.
+        setBusy(false);
+        return;
+      }
       if (friendly === "POPUP_BLOCKED") {
         setError(null);
         setShowFullPageGoogle(true);
