@@ -30,7 +30,10 @@ export default function ApprovalsPage() {
   }, [reloadEscalated, reloadApproved, reloadPurchases]);
 
   if (!claims) return null;
-  assertRouteAccess(claims, ["hod", "principal"]);
+  // Bands: P1 → Principal, P2 → HOD, P3–P5 → Dept Validator. The purchases
+  // section below only renders for hod/principal, so validators simply
+  // don't see senior purchase approvals (server still enforces).
+  assertRouteAccess(claims, ["hod", "principal", "validator"]);
   if (!escalated || !approved || !purchases) return <Loading label="Loading approvals…" />;
 
   const effectiveRole = (claims.portal ?? claims.role) as Role;
@@ -52,7 +55,9 @@ export default function ApprovalsPage() {
           {claims.name} ·{" "}
           {effectiveRole === "principal"
             ? "Approve critical (P1) escalations and over-limit purchases, and track approved work."
-            : "Approve high-severity (P2) escalations and over-limit purchases, and track approved work."}
+            : effectiveRole === "hod"
+              ? "Approve high-severity (P2) escalations and over-limit purchases, and track approved work."
+              : "Approve P3–P5 escalations from your department, and track approved work."}
         </p>
       </div>
 
@@ -72,7 +77,9 @@ export default function ApprovalsPage() {
             body={
               effectiveRole === "principal"
                 ? "Critical (P1) issues will appear here once escalated by department validators."
-                : "High-severity (P2) issues will appear here once escalated by department validators."
+                : effectiveRole === "hod"
+                  ? "High-severity (P2) issues will appear here once escalated by department validators."
+                  : "P3–P5 issues you escalate from your department will appear here for your approval."
             }
           />
         ) : (
@@ -82,6 +89,7 @@ export default function ApprovalsPage() {
         )}
       </section>
 
+      {(effectiveRole === "hod" || effectiveRole === "principal") && (
       <section className="flex flex-col gap-4">
         <h2 className="font-display text-lg max-md:text-base font-semibold text-ink">Over-limit purchases</h2>
         {purchaseError ? (
@@ -98,13 +106,14 @@ export default function ApprovalsPage() {
           ))
         )}
       </section>
+      )}
 
       <section className="flex flex-col gap-4">
         <h2 className="font-display text-lg max-md:text-base font-semibold text-ink">Approved & in progress</h2>
         {approvedError ? (
           <BoardErrorState message={approvedError} onRetry={() => void reloadApproved()} />
         ) : approved.length === 0 ? (
-          <EmptyState title="Nothing approved yet" body="Approved issues awaiting the department validator will appear here." />
+          <EmptyState title="Nothing approved yet" body="Approved issues go straight to the maintenance head and appear here once in progress." />
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-3">
             {approved.map((issue) => (

@@ -173,6 +173,16 @@ const checkInspectSendBack = (issue: Issue, actor: Actor, input: TransitionInput
     : "A send-back reason is required.";
 };
 
+/** Band-specific denial copy for ESCALATED approve/reject:
+ *  P1 → Principal, P2 → HOD, P3–P5 → Dept Validator. */
+const bandError = (priority: number, verb: "approved" | "rejected"): string => {
+  const band = escalationBand(priority);
+  if (band === "principal") return `Critical (P1) escalations are ${verb} by the Principal.`;
+  if (band === "hod") return `High (P2) escalations are ${verb} by the HOD.`;
+  if (band === "validator") return `P${priority} escalations are ${verb} by the Dept Validator.`;
+  return `This escalation is ${verb} by the HOD, Principal or Dept Validator.`;
+};
+
 
 
 /** Spec §3.1 — the one authoritative transition table. */
@@ -223,12 +233,10 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
   ESCALATED: [
     {
       to: "APPROVED",
-      roles: ["hod", "principal", "admin"],
+      roles: ["principal", "hod", "validator", "admin"],
       check: (issue, actor, input) => {
         if (!canApproveEscalation(actor.role, issue.priority))
-          return escalationBand(issue.priority) === "principal"
-            ? "Critical (P1) escalations are approved by the Principal."
-            : "High (P2) escalations are approved by the HOD.";
+          return bandError(issue.priority, "approved");
         return !input.priority || (input.priority >= 1 && input.priority <= 5)
           ? null
           : "Severity revision must be between 1 and 5.";
@@ -236,12 +244,10 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
     },
     {
       to: "REJECTED",
-      roles: ["hod", "principal", "admin"],
+      roles: ["principal", "hod", "validator", "admin"],
       check: (issue, actor, input) => {
         if (!canApproveEscalation(actor.role, issue.priority))
-          return escalationBand(issue.priority) === "principal"
-            ? "Critical (P1) escalations are rejected by the Principal."
-            : "High (P2) escalations are rejected by the HOD.";
+          return bandError(issue.priority, "rejected");
         return input.rejectionReason && input.rejectionReason.trim().length >= 3
           ? null
           : "A rejection reason (min 3 chars) is required.";
@@ -646,6 +652,9 @@ export async function applyTransition(
     const to = input.to;
     const isAuto = input.isAuto === true;
     const note = input.note;
+    // Set by the APPROVED branch when severity is revised, so the generic
+    // tail step below records the revision even without the ROUTED cascade.
+    let approvalNote: string | undefined;
     const steps: TimelineEntry[] = [];
     let finalStatus: IssueStatus = to;
     const patches: Partial<Issue> = { updatedAt: nowIso() };
@@ -691,6 +700,9 @@ export async function applyTransition(
           by: { uid: actor.uid, name: actor.name },
           at: nowIso(),
         };
+        // Timeline completeness: the mandatory rejection reason must show
+        // in the issue timeline, not only on the issue doc.
+        steps.push(timelineEntry(issue.status, "REJECTED", actor, input.rejectionReason, false));
         break;
       }
       case "ESCALATED": {
@@ -712,10 +724,12 @@ export async function applyTransition(
         break;
       }
       case "APPROVED": {
+        approvalNote = note;
         if (input.priority && input.priority !== issue.priority) {
           patches.priority = input.priority;
           patches.prioritySetBy = { uid: actor.uid, name: actor.name };
           patches.prioritySetAt = nowIso();
+          approvalNote = `Severity revised P${issue.priority} → P${input.priority}${note ? ` — ${note}` : ""}`;
         }
         // W-7: P1–2 clock does NOT start at approval — approval→assignment can
         // sit in ROUTED/PENDING_ASSIGN for days before maintenance ever sees
@@ -727,6 +741,35 @@ export async function applyTransition(
           reviewedAt: nowIso(),
           note: note || issue.escalation?.note,
         };
+        // Direct dispatch: approval hands the issue straight to the specific
+        // maintenance head (resolved by the approve route, same pattern as
+        // validate). APPROVED stays only as a timeline step inside this
+        // transaction — no doc rests there, so the head's ROUTED queue and
+        // notifications pick it up immediately. No head resolved (none
+        // exists yet) keeps the doc APPROVED for the validator board queue.
+        if (input.maintenanceHeadUid) {
+          const r = issue.routing || { categoryId: "", categoryName: "", teamId: "", staff: [] };
+          finalStatus = "ROUTED";
+          steps.push(timelineEntry(issue.status, "APPROVED", actor, approvalNote, false));
+          steps.push(
+            timelineEntry(
+              "APPROVED",
+              "ROUTED",
+              actor,
+              "Auto-routed to maintenance head on approval",
+              true
+            )
+          );
+          patches.routing = {
+            categoryId: r.categoryId || "",
+            categoryName: r.categoryName || "",
+            teamId: r.teamId || "",
+            staff: r.staff || [],
+            maintenanceHeadUid: input.maintenanceHeadUid,
+            categoryHeadUid: r.categoryHeadUid,
+            note: r.note,
+          };
+        }
         break;
       }
       case "ASSIGNED": {
@@ -880,6 +923,17 @@ export async function applyTransition(
         verdict: "send_back",
         sendBackReason: input.sendBackReason || input.note || "",
       };
+      // Timeline completeness: the send-back entry must carry its reason.
+      // The generic tail step below would otherwise use the (empty) note.
+      steps.push(
+        timelineEntry(
+          issue.status,
+          "ONGOING",
+          actor,
+          input.sendBackReason || input.note || "",
+          false
+        )
+      );
     }
 
     if (sla) patches.sla = sla;
@@ -887,7 +941,11 @@ export async function applyTransition(
       patches.status = finalStatus;
       const last = steps[steps.length - 1];
       if (!last || last.to !== finalStatus) {
-        steps.push(timelineEntry(issue.status, finalStatus, actor, note, isAuto));
+        // approvalNote carries the severity-revision text when approval did
+        // not cascade (no maintenance head resolved); otherwise plain note.
+        const stepNote =
+          input.to === "APPROVED" ? approvalNote : note;
+        steps.push(timelineEntry(issue.status, finalStatus, actor, stepNote, isAuto));
       }
     }
 

@@ -1,6 +1,6 @@
 // Smoke test: full lifecycle over the real HTTP API against the live cloud
 // project. Minted ID tokens (via admin SDK) drive each role through:
-//   NEW -> VALIDATED(auto-ESCALATED P2) -> APPROVED -> ROUTED -> PENDING_ASSIGN
+//   NEW -> VALIDATED(auto-ESCALATED P2) -> APPROVED(auto-ROUTED to maint head) -> PENDING_ASSIGN
 //      -> ASSIGNED -> ONGOING -> COMPLETED -> INSPECTED(auto-VERIFIED) -> CLOSED
 // Usage: node scripts/smoke-lifecycle.mjs  (requires `npm run dev` on :3000)
 import { readFileSync } from "node:fs";
@@ -153,21 +153,13 @@ try {
   });
   report("validate P2 -> ESCALATED", val.issue.status === "ESCALATED", `(got ${val.issue.status})`);
 
-  // 3. HOD approves.
+  // 3. HOD approves -> goes directly to the maintenance head (ROUTED).
   const appr = await api(hodToken, "POST", `/api/issues/${issueId}/approve`, {
     note: "Confirmed.",
   });
-  report("approve -> APPROVED", appr.issue.status === "APPROVED", `(got ${appr.issue.status})`);
+  report("approve -> ROUTED (direct to maintenance head)", appr.issue.status === "ROUTED", `(got ${appr.issue.status})`);
 
-  // 4. Validator routes to maintenance head -> ROUTED.
-  const fwd = await api(validatorToken, "POST", `/api/issues/${issueId}/forward`, {
-    to: "ROUTED",
-    categoryId: cat.id,
-    note: "Routed for smoke test.",
-  });
-  report("route -> ROUTED", fwd.issue.status === "ROUTED", `(got ${fwd.issue.status})`);
-
-  // 5. Maintenance head forwards to category head -> PENDING_ASSIGN.
+  // 4. Maintenance head forwards to category head -> PENDING_ASSIGN.
   const fwd2 = await api(hodToken, "POST", `/api/issues/${issueId}/forward`, {
     to: "PENDING_ASSIGN",
     categoryId: cat.id,
@@ -175,7 +167,7 @@ try {
   });
   report("forward -> PENDING_ASSIGN", fwd2.issue.status === "PENDING_ASSIGN", `(got ${fwd2.issue.status})`);
 
-  // 6. Category head assigns team -> ASSIGNED.
+  // 5. Category head assigns team -> ASSIGNED.
   const teamSnap = await db
     .collection("teams").where("categoryId", "==", cat.id).where("isActive", "==", true).limit(1).get();
   if (teamSnap.empty) throw new Error("No active Electrical team in live DB");
@@ -187,33 +179,33 @@ try {
   });
   report("assign -> ASSIGNED", ass.issue.status === "ASSIGNED", `(team ${team.id})`);
 
-  // 7. Maintenance starts -> ONGOING.
+  // 6. Maintenance starts -> ONGOING.
   const ong = await api(maintToken, "POST", `/api/issues/${issueId}/status`, {
     to: "ONGOING",
     note: "Work started.",
   });
   report("start -> ONGOING", ong.issue.status === "ONGOING", `(got ${ong.issue.status})`);
 
-  // 8. Maintenance completes -> COMPLETED.
+  // 7. Maintenance completes -> COMPLETED.
   const comp = await api(maintToken, "POST", `/api/issues/${issueId}/complete`, {
     note: "Replaced faulty switch, verified all outputs.",
   });
   report("complete -> COMPLETED", comp.issue.status === "COMPLETED", `(got ${comp.issue.status})`);
 
-  // 9. Category head inspects -> INSPECTED (auto-cascades to VERIFIED).
+  // 8. Category head inspects -> INSPECTED (auto-cascades to VERIFIED).
   const insp = await api(catHeadToken, "POST", `/api/issues/${issueId}/inspect`, {
     verdict: "Work looks good on site.",
   });
   report("inspect -> VERIFIED (auto)", insp.issue.status === "VERIFIED", `(got ${insp.issue.status})`);
 
-  // 10. Reporter rates -> CLOSED.
+  // 9. Reporter rates -> CLOSED.
   const clo = await api(reporterToken, "POST", `/api/issues/${issueId}/feedback`, {
     rating: 5,
     comment: "Fixed, thanks.",
   });
   report("feedback -> CLOSED", clo.issue.status === "CLOSED", `(got ${clo.issue.status})`);
 
-  // 11. Sanity: timeline captured the whole chain in order.
+  // 10. Sanity: timeline captured the whole chain in order.
   const detail = await api(reporterToken, "GET", `/api/issues/${issueId}`);
   const events = ((detail.timeline || [])).map((t) => `${t.from}->${t.to}`);
   const chain = ["->NEW", "NEW->VALIDATED", "VALIDATED->ESCALATED", "ESCALATED->APPROVED",
@@ -254,5 +246,3 @@ try {
     } catch {}
   }
 }
-
-

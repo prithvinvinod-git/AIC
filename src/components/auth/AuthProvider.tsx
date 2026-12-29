@@ -11,10 +11,12 @@ import {
 } from "react";
 import {
   GoogleAuthProvider,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
   type User,
@@ -132,6 +134,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setReady(true);
       }
     });
+    // Consume a redirect sign-in result (popup-blocked fallback in
+    // loginWithGoogle). No-op on normal loads; onAuthStateChanged above
+    // picks the user up once the redirect credential lands.
+    void getRedirectResult(auth).catch(() => undefined);
     return unsub;
   }, [refreshClaims]);
 
@@ -160,7 +166,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const provider = new GoogleAuthProvider();
     provider.addScope("email");
     provider.addScope("profile");
-    await signInWithPopup(getClientAuth(), provider);
+    // Popup is the primary flow — it opens a small Google window over THIS
+    // page (it is not a redirect; the page never navigates away). Only when
+    // the browser blocks/closes the popup (embedded webviews, popup
+    // blockers, some in-app browsers) fall back to the full-page redirect,
+    // whose result is consumed on mount via getRedirectResult above.
+    try {
+      await signInWithPopup(getClientAuth(), provider);
+    } catch (e) {
+      const code = (e as { code?: string })?.code || "";
+      const msg = e instanceof Error ? e.message : "";
+      const blocked =
+        code === "auth/popup-blocked" ||
+        code === "auth/cancelled-popup-request" ||
+        msg.includes("popup-blocked") ||
+        msg.includes("cancelled-popup-request");
+      if (!blocked) throw e;
+      await signInWithRedirect(getClientAuth(), provider);
+      // The browser is navigating away — callers must not treat this as a
+      // completed sign-in. Throw a marker they already render honestly.
+      throw Object.assign(
+        new Error("Redirecting to Google sign-in…"),
+        { code: "auth/popup-blocked" }
+      );
+    }
     return refreshClaims();
   }, [refreshClaims]);
 

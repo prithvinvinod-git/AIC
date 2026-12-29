@@ -14,6 +14,7 @@ import { AISuggestionCard } from "@/components/issues/AISuggestionCard";
 import { CloseIssueModal } from "@/components/issues/CloseIssueModal";
 import { CommentsSection } from "@/components/issues/CommentsSection";
 import { IssueActions, RequirementsPanel } from "@/components/issues/IssueActions";
+import { CurrentHolderPill } from "@/components/issues/CurrentHolderPill";
 import { Timeline } from "@/components/issues/Timeline";
 import { deadlineLabel, formatDateTime, timeAgo } from "@/lib/format";
 
@@ -64,17 +65,17 @@ export default function IssueDetailPage() {
       </button>
 
       {issue.aiSuggestion?.safetyFlags?.length ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-danger/30 bg-danger-soft px-5 py-4 sm:px-6 sm:py-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="flex items-center gap-2 font-semibold text-danger">
               <ShieldAlert className="h-[22px] w-[22px]" aria-hidden /> Safety hazard detected
             </p>
-            <p className="mt-1 text-sm text-danger/90">
+            <p className="mt-1.5 text-sm leading-relaxed text-danger/90">
               {issue.aiSuggestion.safetyFlags.join(" · ")} — this issue was auto-escalated to
               leadership for immediate action.
             </p>
           </div>
-          <p className="shrink-0 rounded-lg bg-white/70 px-3 py-1.5 text-xs font-medium text-graphite sm:text-right">
+          <p className="shrink-0 rounded-lg bg-white/70 px-3.5 py-2 text-xs font-medium text-graphite sm:text-right">
             Contact Campus Security / Facilities 24×7 for urgent response
           </p>
         </div>
@@ -83,10 +84,11 @@ export default function IssueDetailPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-slate">{issue.issueNo}</p>
-          <h1 className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink">{issue.title}</h1>
+          <h1 className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink" title={`${issue.issueNo} · ${issue.title}`}>{issue.title}</h1>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <StatusBadge status={issue.status} />
             <PriorityBadge priority={issue.priority} />
+            <CurrentHolderPill issue={issue} />
             <span className="tag tag-outline">{issue.routing?.categoryName}</span>
             <span className="tag tag-outline">{issue.department}</span>
           </div>

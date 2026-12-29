@@ -89,8 +89,9 @@ export async function runStaleCriticalScan(): Promise<number> {
       const reviewer = escalationReviewerLabel(issue.priority);
       const staffBody = `${issueNo} wasn't actioned within 24 hours and was escalated for ${reviewer} review.`;
 
-      // Dept validators always; the severity approver (P1 → Principal, P2 →
-      // HOD) gets the decision alert. HOD is department-scoped.
+      // Dept validators always; the severity approver (P1 → Principal,
+      // P2 → HOD) gets the decision alert. HOD is department-scoped.
+      // (This scan only escalates P1–P2, so the validator band never applies.)
       await notifyDepartment(["validator"], issue.department, {
         type: "issue",
         title: staffTitle,

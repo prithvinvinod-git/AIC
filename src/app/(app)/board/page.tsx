@@ -149,7 +149,7 @@ export default function ValidatePage() {
                     <div className="flex items-center justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-medium uppercase tracking-wide text-slate">{issue.issueNo}</p>
-                        <h3 className="line-clamp-2 break-words font-display text-base font-medium leading-snug text-graphite">
+                        <h3 className="line-clamp-2 break-words font-display text-base font-medium leading-snug text-graphite" title={`${issue.issueNo} · ${issue.title}`}>
                           {issue.title}
                         </h3>
                       </div>
@@ -198,7 +198,7 @@ export default function ValidatePage() {
           Route queue <span className="text-sm font-normal text-slate">({assignQueue.length})</span>
         </h2>
         {assignQueue.length === 0 ? (
-          <EmptyState title="Nothing to route" body="Approved issues awaiting dispatch to the maintenance head will land here." />
+          <EmptyState title="Nothing to route" body="Approved issues go straight to the maintenance head on approval. Anything still here is a legacy approved issue awaiting dispatch." />
         ) : (
           <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
             {assignQueue.map((issue) => (

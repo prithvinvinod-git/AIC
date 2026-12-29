@@ -11,6 +11,11 @@ export interface AuthUser {
   role: Role;
   department: string;
   college?: string;
+  /** Category claim for category-scoped roles (category_head etc.). The
+   *  state machine's inspect scope check needs it — without it, category
+   *  heads fell back to uid-only matching and verify failed with 403. */
+  categoryId?: string;
+  categoryName?: string;
 }
 
 /**
@@ -72,6 +77,8 @@ export async function requireAuth(req: NextRequest): Promise<AuthUser> {
   // Defense-in-depth: cross-check the mirrored users/{uid} doc. The doc is
   // written by provisioning after the claims, so a missing doc just falls
   // back to claims; an explicitly deactivated account is rejected up front.
+  let docCategoryId: string | undefined;
+  let docCategoryName: string | undefined;
   const userSnap = await adminDb().doc(`users/${decoded.uid}`).get();
   if (userSnap.exists) {
     const userData = userSnap.data() ?? {};
@@ -87,6 +94,8 @@ export async function requireAuth(req: NextRequest): Promise<AuthUser> {
       // admin UI writes first) to avoid stale-claim escalation.
       decoded.role = userData.role as string;
     }
+    docCategoryId = userData.categoryId as string | undefined;
+    docCategoryName = userData.categoryName as string | undefined;
   }
 
   const role: Role = (decoded.role as Role) || "reporter";
@@ -99,6 +108,8 @@ export async function requireAuth(req: NextRequest): Promise<AuthUser> {
     role,
     department: (decoded.department as string) || "",
     college: (decoded.college as string) || undefined,
+    categoryId: (decoded.categoryId as string) || docCategoryId || undefined,
+    categoryName: (decoded.categoryName as string) || docCategoryName || undefined,
   };
 }
 

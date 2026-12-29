@@ -22,8 +22,12 @@ function friendlyAuthError(err: unknown): string {
     return "No account found with this email.";
   if (msg.includes("too-many-requests"))
     return "Too many attempts. Please try again later.";
-  if (msg.includes("operation-not-allowed") || msg.includes("popup-blocked") || msg.includes("unauthorized-domain"))
-    return "Google sign-in isn't ready yet — enable the Google provider in Firebase Console → Authentication → Sign-in method.";
+  if (msg.includes("operation-not-allowed"))
+    return "Google sign-in isn't enabled yet — ask an admin to enable the Google provider in Firebase Console → Authentication → Sign-in method.";
+  if (msg.includes("unauthorized-domain"))
+    return "This domain isn't authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.";
+  if (msg.includes("popup-blocked") || msg.includes("popup-closed-by-user") || msg.includes("cancelled-popup-request"))
+    return "The Google popup was blocked or closed. Allow popups for this site, or try again — you'll be sent through the full-page sign-in.";
   return "Sign in failed. Please try again.";
 }
 

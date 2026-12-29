@@ -49,6 +49,7 @@ export async function runTransition(
         role: user.role,
         college: user.college,
         department: user.department,
+        categoryId: user.categoryId,
       },
       { ...body, ...(toOverride ? { to: toOverride } : {}) } as TransitionInput
     )) as Issue;

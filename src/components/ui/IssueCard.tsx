@@ -23,7 +23,7 @@ export function IssueCard({ issue, onClose }: { issue: Issue; onClose?: () => vo
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium uppercase tracking-wide text-slate">{issue.issueNo}</p>
-            <h3 className="mt-0.5 line-clamp-2 break-words font-display text-[15px] font-medium leading-snug text-graphite">
+            <h3 className="mt-0.5 line-clamp-2 break-words font-display text-[15px] font-medium leading-snug text-graphite" title={`${issue.issueNo} · ${issue.title}`}>
               {issue.title}
             </h3>
           </div>

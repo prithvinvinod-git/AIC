@@ -23,7 +23,7 @@ export default function CompactIssueRow({
         {issue.issueNo && (
           <p className="font-mono text-[11px] tracking-wider text-slate">{issue.issueNo}</p>
         )}
-        <h3 className="truncate text-sm font-medium tracking-tight text-ink transition-colors group-hover:text-accent">
+        <h3 className="truncate text-sm font-medium tracking-tight text-ink transition-colors group-hover:text-accent" title={`${issue.issueNo} · ${issue.title}`}>
           {issue.title}
         </h3>
         <p className="truncate font-sans text-xs text-slate">

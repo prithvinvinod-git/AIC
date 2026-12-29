@@ -29,28 +29,28 @@ export function feedFor(role: Role, department?: string): RoleFeed {
       };
     case "validator":
       return {
-        title: "Needs your review",
-        subtitle: `Latest reports from ${department || "your department"} awaiting validation.`,
+        title: "Escalations to approve",
+        subtitle: `P3–P5 escalations from ${department || "your department"} awaiting your approval.`,
         ctaLabel: "Validate board",
         ctaHref: "/board",
-        params: { status: "NEW" },
-        emptyTitle: "Nothing to review",
-        emptyBody: "New issues from your department will appear here for validation.",
+        params: { status: "ESCALATED" },
+        emptyTitle: "No escalations pending",
+        emptyBody: "P3–P5 issues you escalate will appear here for your approval.",
       };
     case "hod":
       return {
         title: "Escalations to approve",
-        subtitle: "Critical issues awaiting your approval.",
+        subtitle: "High-severity (P2) issues awaiting your approval.",
         ctaLabel: "Open approvals",
         ctaHref: "/approvals",
         params: { status: "ESCALATED" },
         emptyTitle: "No escalations pending",
-        emptyBody: "Approved critical issues will flow here from department validation.",
+        emptyBody: "High-severity issues will flow here from department validation.",
       };
     case "principal":
       return {
         title: "Awaiting your approval",
-        subtitle: "Critical issues escalated for your sign-off.",
+        subtitle: "Critical (P1) issues escalated for your sign-off.",
         ctaLabel: "Approvals",
         ctaHref: "/approvals",
         params: { status: "ESCALATED" },

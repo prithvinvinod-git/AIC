@@ -13,7 +13,7 @@ import { useActionError } from "@/components/ui/Toast";
 export function EscalationCard({
   issue,
   onAction,
-  approveLabel = "Approve & route to validator",
+  approveLabel = "Approve & send to maintenance head",
 }: {
   issue: Issue;
   onAction: () => void;

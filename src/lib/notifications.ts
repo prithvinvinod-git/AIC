@@ -2,7 +2,7 @@ import "server-only";
 
 import { adminDb, adminApp } from "./firebaseAdmin";
 import { getMessaging } from "firebase-admin/messaging";
-import { escalationApprovers, escalationReviewerLabel } from "./escalationBand";
+import { escalationBand, escalationApprovers, escalationReviewerLabel } from "./escalationBand";
 import type { Issue, Role } from "./types";
 
 export interface NotificationInput {
@@ -133,17 +133,47 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
         "Issue escalated",
         `${issue.issueNo} escalated for ${escalationReviewerLabel(issue.priority)} approval.`
       );
-      const approvers = escalationApprovers(issue.priority).filter((r) => r !== "admin");
-      notifyRole(
-        approvers,
-        {
-          type: "escalation",
-          title: "Escalation needs review",
-          body: `${issue.issueNo} (P${issue.priority}) needs severity confirmation.`,
-          link,
-        },
-        issue.college
-      );
+      // Exactly one band owner decides: P1 → Principal (global), P2 → HOD
+      // and P3–P5 → Dept Validator (both department-scoped, so filter the
+      // role broadcast to the issue's department via a users scan).
+      const band = escalationBand(issue.priority);
+      const payload = {
+        type: "escalation" as const,
+        title: "Escalation needs review",
+        body: `${issue.issueNo} (P${issue.priority}) needs severity confirmation.`,
+        link,
+      };
+      if (band === "principal" || band === "both") {
+        void notifyRole(
+          escalationApprovers(issue.priority).filter((r) => r !== "admin"),
+          payload,
+          issue.college
+        );
+      } else {
+        const ownerRole: Role = band === "hod" ? "hod" : "validator";
+        void (async () => {
+          try {
+            const snap = await adminDb()
+              .collection("users")
+              .where("isActive", "==", true)
+              .get();
+            const uids = snap.docs
+              .filter((d) => {
+                const data = d.data();
+                if (data.role !== ownerRole) return false;
+                if (issue.college && data.college && data.college !== issue.college)
+                  return false;
+                if (issue.department && data.department && data.department !== issue.department)
+                  return false;
+                return true;
+              })
+              .map((d) => d.id);
+            await notifyMany(uids, payload);
+          } catch (e) {
+            console.error("notify ESCALATED band owner failed", e);
+          }
+        })();
+      }
       break;
     }
     case "APPROVED":

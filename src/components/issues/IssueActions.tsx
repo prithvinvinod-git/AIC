@@ -60,6 +60,24 @@ export function IssueActions({ issue, onChanged }: Props) {
         </div>
       );
     }
+    if (issue.status === "ESCALATED") {
+      // Bands above the validator rest with leadership — show an honest
+      // waiting state instead of a dead end. P3–P5 (and unset-priority
+      // legacy) may be decided by this validator; the band check below
+      // renders the approve panel for those.
+      if (!canApproveEscalation("validator", issue.priority)) {
+        return (
+          <div className="card">
+            <p className="text-sm text-slate">
+              {issue.priority === 1
+                ? "This critical issue is awaiting Principal approval."
+                : "This high-severity issue is awaiting HOD approval."}{" "}
+              Once approved it goes directly to the maintenance head.
+            </p>
+          </div>
+        );
+      }
+    }
     if (["APPROVED", "PENDING"].includes(issue.status)) {
       return (
         <div className="flex flex-col gap-4">
@@ -74,10 +92,12 @@ export function IssueActions({ issue, onChanged }: Props) {
     }
   }
 
-  // Severity-band approval: P1 → Principal, P2 → HOD (portal roles included).
+  // Severity-band approval: P1 → Principal; P2 → HOD; P3–P5 → Dept
+  // Validator; unset/legacy → any of the three (portal roles included).
+  // Approval cascades straight to the specific maintenance head.
   const approverRole = (claims.portal ?? claims.role) as Role;
   if (
-    (role === "hod" || role === "principal" || claims.portal) &&
+    (role === "hod" || role === "principal" || role === "validator" || claims.portal) &&
     issue.status === "ESCALATED" &&
     canApproveEscalation(approverRole, issue.priority)
   ) {
@@ -90,7 +110,7 @@ export function IssueActions({ issue, onChanged }: Props) {
             disabled={busy}
             onClick={() => void run(`/api/issues/${issue.id}/approve`, { note: "Approved for execution." })}
           >
-            {busy ? "Approving…" : "Approve & route to validator"}
+            {busy ? "Approving…" : "Approve & send to maintenance head"}
           </button>
           {errorEl}
         </div>
