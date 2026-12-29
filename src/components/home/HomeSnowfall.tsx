@@ -3,7 +3,7 @@ import { Snowflake } from "lucide-react";
 
 const FLAKES = Array.from({ length: 30 }, (_, index) => ({
   left: `${(index * 47 + 9) % 100}%`,
-  size: `${13 + ((index * 11) % 8)}px`,
+  size: `${11 + ((index * 11) % 8)}px`,
   duration: `${12 + ((index * 7) % 9)}s`,
   delay: `${-((index * 13) % 21)}s`,
   drift: `${((index * 17) % 61) - 30}px`,
