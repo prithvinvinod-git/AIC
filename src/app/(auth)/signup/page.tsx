@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, sendEmailVerification, updateProfile } from "firebase/auth";
@@ -36,7 +36,7 @@ function friendlyAuthError(err: unknown): string {
 }
 
 export default function SignupPage() {
-  const { loginWithGoogle, loginWithGoogleRedirect, refreshClaims } = useAuth();
+  const { user, claims, ready, loginWithGoogle, loginWithGoogleRedirect, refreshClaims } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -48,6 +48,15 @@ export default function SignupPage() {
   const [showGoogleGlow, setShowGoogleGlow] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [showFullPageGoogle, setShowFullPageGoogle] = useState(false);
+  const redirectedHome = useRef(false);
+
+  // Redirect-return landing (installed-app Google flow): already signed in
+  // on return — go to the role home instead of showing the signup form.
+  useEffect(() => {
+    if (!ready || !user || !claims || redirectedHome.current) return;
+    redirectedHome.current = true;
+    router.replace("/");
+  }, [ready, user, claims, router]);
 
   const submit = useCallback(
     async (e: React.FormEvent) => {

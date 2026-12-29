@@ -159,10 +159,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
     // Consume a redirect sign-in result (installed-app Google flow, or the
-    // manual full-page button). No-op on normal loads; onAuthStateChanged
-    // above picks the user up once the redirect credential lands, and
-    // AppShell then runs onboarding / password setup as needed.
-    void getRedirectResult(auth).catch(() => undefined);
+    // manual full-page button). No-op on normal loads. When present, finish
+    // exactly what the popup path finishes inline — provision a first-time
+    // Google user and record the auth method — because after a full-page
+    // redirect there is no click handler left to do it. Dynamic import
+    // keeps AuthProvider free of a static cycle with provisionReporter
+    // (which itself reads getClientAuth).
+    void (async () => {
+      try {
+        const cred = await getRedirectResult(auth);
+        if (!cred?.user) return;
+        try {
+          const { ensureReporterProvisioned } = await import(
+            "@/components/auth/provisionReporter"
+          );
+          await ensureReporterProvisioned();
+          const { setLastAuthMethod } = await import("@/lib/lastAuthMethod");
+          setLastAuthMethod("google");
+        } catch {
+          // Provisioning is retried on next sign-in / onboarding; never let
+          // it block the session that onAuthStateChanged is restoring.
+        }
+      } catch {
+        // No redirect result (normal load) — nothing to do.
+      }
+    })();
     return unsub;
   }, [refreshClaims]);
 
