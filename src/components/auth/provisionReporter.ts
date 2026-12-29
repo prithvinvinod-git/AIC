@@ -17,26 +17,41 @@ export async function ensureReporterProvisioned(opts?: {
   const user = getClientAuth().currentUser;
   if (!user) return;
   const email = user.email || "";
-  const token = await user.getIdTokenResult(true);
+  // Fresh token so the server sees the just-signed-in session; bounded so a
+  // stalled token refresh can never hang the sign-in UI.
+  const token = await Promise.race([
+    user.getIdTokenResult(true),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("token-timeout")), 10_000)
+    ),
+  ]);
   if (token.claims.role) {
     // Already provisioned — just make sure Firestore has the email.
     if (email) {
-      await api("/api/profile", {
-        method: "PATCH",
-        body: JSON.stringify({ email }),
-      }).catch(() => {});
+      await api(
+        "/api/profile",
+        { method: "PATCH", body: JSON.stringify({ email }) },
+        { fromQueue: true }
+      ).catch(() => {});
     }
     return;
   }
-  await api("/api/auth/self-provision", {
-    method: "POST",
-    body: JSON.stringify({
-      name: capitalizeName(user.displayName || user.email || user.phoneNumber || "User"),
-      email,
-      // Leave college/department empty unless the caller passed them — the
-      // mandatory onboarding modal will collect them from the user.
-      college: opts?.college || "",
-      department: opts?.department || "",
-    }),
-  });
+  // fromQueue: provisioning is part of sign-in itself, not an offline-able
+  // mutation — it must hit the network now and surface real errors instead
+  // of being buffered in the write queue behind IndexedDB.
+  await api(
+    "/api/auth/self-provision",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        name: capitalizeName(user.displayName || user.email || user.phoneNumber || "User"),
+        email,
+        // Leave college/department empty unless the caller passed them — the
+        // mandatory onboarding modal will collect them from the user.
+        college: opts?.college || "",
+        department: opts?.department || "",
+      }),
+    },
+    { fromQueue: true }
+  );
 }

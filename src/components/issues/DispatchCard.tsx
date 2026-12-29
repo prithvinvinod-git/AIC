@@ -71,6 +71,7 @@ export function DispatchCard({
       onRefresh();
     } catch (e) {
       showError(e);
+    } finally {
       setBusy(false);
     }
   }, [issue.id, categoryId, note, onRefresh, showError]);
@@ -86,6 +87,7 @@ export function DispatchCard({
       onRefresh();
     } catch (e) {
       showError(e);
+    } finally {
       setBusy(false);
     }
   }, [issue.id, teamId, staff, note, onRefresh, showError]);
@@ -112,6 +114,7 @@ export function DispatchCard({
         onRefresh();
       } catch (e) {
         showError(e);
+      } finally {
         setReviewBusy(false);
       }
     },

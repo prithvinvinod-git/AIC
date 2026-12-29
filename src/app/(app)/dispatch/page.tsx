@@ -10,12 +10,18 @@ import { assertRouteAccess } from "@/lib/roleGuards";
 import { HEAD_ROLES } from "@/lib/nav";
 import type { IssueStatus } from "@/lib/types";
 
-const TABS: { key: IssueStatus; label: string }[] = [
+// Each head only works the queue they own: the maintenance head forwards
+// ROUTED work to the category head (assignment is never theirs), while the
+// category head assigns PENDING_ASSIGN work and verifies completions.
+const MAINT_TABS: { key: IssueStatus; label: string }[] = [
   { key: "ROUTED", label: "To dispatch" },
+];
+const CAT_TABS: { key: IssueStatus; label: string }[] = [
   { key: "PENDING_ASSIGN", label: "To assign" },
   { key: "ASSIGNED", label: "Assigned" },
   { key: "ONGOING", label: "In progress" },
   { key: "PENDING", label: "Pending" },
+  { key: "COMPLETED", label: "To verify" },
 ];
 
 export default function DispatchPage() {
@@ -31,10 +37,7 @@ export default function DispatchPage() {
 
   const isMaintHead = role === "maintenance_head";
   const defaultTab: IssueStatus = isMaintHead ? "ROUTED" : "PENDING_ASSIGN";
-  const reviewTabs: { key: IssueStatus; label: string }[] = isMaintHead
-    ? []
-    : [{ key: "COMPLETED", label: "To verify" }];
-  const tabs = [...TABS, ...reviewTabs];
+  const tabs = isMaintHead ? MAINT_TABS : CAT_TABS;
   const activeTab: IssueStatus = tab === "all" ? defaultTab : tab;
   const queue = issues.filter((i) => i.status === activeTab);
 
@@ -46,7 +49,7 @@ export default function DispatchPage() {
         </h1>
         <p className="mt-1 text-sm text-slate">
           {isMaintHead
-            ? `${claims.categoryName || "No category"} · Forward validated work to the right maintenance team.`
+            ? `${claims.categoryName || "No category"} · Forward validated work to the category head, who assigns the team.`
             : `${claims.categoryName || "No category"} · Pick teams and workers for forwarded jobs.`}
         </p>
       </div>
@@ -80,7 +83,7 @@ export default function DispatchPage() {
           title={`No ${(tabs.find((t) => t.key === tab)?.label || "issues").toLowerCase()}`}
           body={
             isMaintHead
-              ? "Validated P3–5 issues will land here for you to forward to a category team."
+              ? "Validated issues routed to you will land here for you to forward to a category head."
               : "Forwarded issues will land here for you to assign a team and workers."
           }
         />

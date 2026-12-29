@@ -88,7 +88,11 @@ async function request<T>(path: string, init: RequestInit, retried: boolean): Pr
   const headers = prepareHeaders(init);
   let res: Response;
   try {
-    res = await fetch(path, { ...init, headers });
+    // Hard 20s ceiling: without it a stalled connection leaves every
+    // `await api(...)` (including sign-in provisioning) pending forever,
+    // which reads to the user as an endless "checking session" loop.
+    const signal = AbortSignal.timeout(20_000);
+    res = await fetch(path, { ...init, headers, signal });
   } catch {
     // Transport failure — no response was ever received. Normalize it so a
     // bare `TypeError: Failed to fetch` never escapes to callers or the

@@ -213,6 +213,7 @@ export interface Issue {
   escalation?: {
     required: boolean;
     status: "pending" | "confirmed";
+    safetyHazard?: boolean;
     reviewedBy?: { uid: string; name: string };
     reviewedAt?: string;
     note?: string;

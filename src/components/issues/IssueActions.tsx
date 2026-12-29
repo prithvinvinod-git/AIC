@@ -152,11 +152,19 @@ export function IssueActions({ issue, onChanged }: Props) {
   }
 
   if (role === "maintenance_head") {
-    if (issue.status === "ROUTED" || issue.status === "PENDING_ASSIGN") {
+    // Maintenance head only forwards ROUTED work to the category head.
+    // Assignment (team + workers) is the category head's job — the server
+    // rejects it for maintenance_head — and once forwarded, the issue sits
+    // in PENDING_ASSIGN with the category head, so no forward button remains.
+    if (issue.status === "ROUTED") {
+      return <ForwardPanel issue={issue} onChanged={onChanged} />;
+    }
+    if (issue.status === "PENDING_ASSIGN") {
       return (
-        <div className="flex flex-col gap-4">
-          <ForwardPanel issue={issue} onChanged={onChanged} />
-          {issue.status === "PENDING_ASSIGN" && <AssignPanel issue={issue} onChanged={onChanged} />}
+        <div className="card">
+          <p className="text-sm text-slate">
+            Forwarded to the category head — they will assign a team and workers.
+          </p>
         </div>
       );
     }
