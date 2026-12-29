@@ -13,6 +13,7 @@ import PublicNav from "@/components/home/PublicNav";
 import PublicHero from "@/components/home/PublicHero";
 import FeatureSection from "@/components/home/FeatureSection";
 import AiSection from "@/components/home/AiSection";
+import HomeSnowfall from "@/components/home/HomeSnowfall";
 import SiteFooter from "@/components/home/SiteFooter";
 import FaqSection from "@/components/home/FaqSection";
 import AdUnit from "@/components/ads/AdUnit";
@@ -52,6 +53,7 @@ export default function Home() {
   if (!user || !claims) {
     return (
       <div className="flex min-h-full flex-col overflow-x-hidden">
+        <HomeSnowfall />
         <PublicNav />
         <main className="flex-1">
           <PublicHero />
@@ -69,6 +71,7 @@ export default function Home() {
 
   return (
     <div className="flex min-h-full flex-col overflow-x-hidden">
+      <HomeSnowfall />
       <AppHeader />
       <main className="mx-auto w-full max-w-page flex-1 px-4 max-lg:pb-[88px] sm:px-6">
         <DashboardHero />

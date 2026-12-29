@@ -775,6 +775,44 @@ body {
   animation: scroll-pill-float 2.4s ease-in-out infinite;
 }
 
+.home-snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+}
+
+.home-snowfall__flake {
+  position: absolute;
+  top: -4vh;
+  color: rgb(120 113 108 / 70%);
+  animation: home-snowfall-fall linear infinite;
+  will-change: transform, opacity;
+}
+
+.dark .home-snowfall__flake {
+  color: rgb(255 255 255 / 72%);
+}
+
+@keyframes home-snowfall-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -4vh, 0) rotate(0deg);
+  }
+  10% {
+    opacity: 0.82;
+  }
+  85% {
+    opacity: 0.62;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--home-snowfall-drift), 106vh, 0) rotate(280deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-scroll-pill,
   .animate-overlay-in,
@@ -786,6 +824,9 @@ body {
   }
   .animate-bounce {
     animation: none;
+  }
+  .home-snowfall {
+    display: none;
   }
 }
 
