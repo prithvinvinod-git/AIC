@@ -50,6 +50,9 @@ interface AuthContextValue {
   needsEmailVerification: boolean;
   login: (email: string, password: string) => Promise<SessionClaims>;
   loginWithGoogle: () => Promise<SessionClaims>;
+  /** Manual last resort: full-page Google sign-in. Only used when the user
+   *  explicitly taps it after the popup could not open — never automatic. */
+  loginWithGoogleRedirect: () => Promise<void>;
   logout: () => Promise<void>;
   /** Fetch claims; `force` mints a fresh ID token instead of reading the cached one. */
   refreshClaims: (force?: boolean) => Promise<SessionClaims>;
@@ -162,36 +165,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refreshClaims]
   );
 
-  const loginWithGoogle = useCallback(async (): Promise<SessionClaims> => {
+  const makeGoogleProvider = useCallback(() => {
     const provider = new GoogleAuthProvider();
     provider.addScope("email");
     provider.addScope("profile");
-    // Popup is the primary flow — it opens a small Google window over THIS
-    // page (it is not a redirect; the page never navigates away). Only when
-    // the browser blocks/closes the popup (embedded webviews, popup
-    // blockers, some in-app browsers) fall back to the full-page redirect,
-    // whose result is consumed on mount via getRedirectResult above.
-    try {
-      await signInWithPopup(getClientAuth(), provider);
-    } catch (e) {
-      const code = (e as { code?: string })?.code || "";
-      const msg = e instanceof Error ? e.message : "";
-      const blocked =
-        code === "auth/popup-blocked" ||
-        code === "auth/cancelled-popup-request" ||
-        msg.includes("popup-blocked") ||
-        msg.includes("cancelled-popup-request");
-      if (!blocked) throw e;
-      await signInWithRedirect(getClientAuth(), provider);
-      // The browser is navigating away — callers must not treat this as a
-      // completed sign-in. Throw a marker they already render honestly.
-      throw Object.assign(
-        new Error("Redirecting to Google sign-in…"),
-        { code: "auth/popup-blocked" }
-      );
-    }
+    // Always let the user pick the account — no silent single-account jump.
+    provider.setCustomParameters({ prompt: "select_account" });
+    return provider;
+  }, []);
+
+  const loginWithGoogle = useCallback(async (): Promise<SessionClaims> => {
+    // Popup over THIS page is the flow everywhere — desktop and mobile
+    // browser alike. The page never navigates away.
+    //
+    // Do NOT auto-fall-back to signInWithRedirect: on mobile browsers and
+    // in-app webviews Firebase silently swaps a "popup" for a full-page
+    // redirect (a full-screen Custom Tab on accounts.google.com, away from
+    // the login UI), which is exactly the broken experience users report.
+    // If the popup genuinely cannot open (auth/popup-blocked), surface that
+    // honestly and let the user choose the full-page option themselves via
+    // loginWithGoogleRedirect — see the login cards.
+    await signInWithPopup(getClientAuth(), makeGoogleProvider());
     return refreshClaims();
-  }, [refreshClaims]);
+  }, [makeGoogleProvider, refreshClaims]);
+
+  const loginWithGoogleRedirect = useCallback(async (): Promise<void> => {
+    await signInWithRedirect(getClientAuth(), makeGoogleProvider());
+  }, [makeGoogleProvider]);
 
   const logout = useCallback(async () => {
     await signOut(getClientAuth());
@@ -235,6 +235,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       needsEmailVerification,
       login,
       loginWithGoogle,
+      loginWithGoogleRedirect,
       logout,
       refreshClaims,
       clearNeedsPasswordSetup,
@@ -249,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       needsEmailVerification,
       login,
       loginWithGoogle,
+      loginWithGoogleRedirect,
       logout,
       refreshClaims,
       clearNeedsPasswordSetup,

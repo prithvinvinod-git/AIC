@@ -26,8 +26,12 @@ function friendlyAuthError(err: unknown): string {
     return "Google sign-in isn't enabled yet — ask an admin to enable the Google provider in Firebase Console → Authentication → Sign-in method.";
   if (msg.includes("unauthorized-domain"))
     return "This domain isn't authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.";
-  if (msg.includes("popup-blocked") || msg.includes("popup-closed-by-user") || msg.includes("cancelled-popup-request"))
-    return "The Google popup was blocked or closed. Allow popups for this site, or try again — you'll be sent through the full-page sign-in.";
+  if (msg.includes("popup-blocked"))
+    return "POPUP_BLOCKED";
+  if (msg.includes("popup-closed-by-user"))
+    return "You closed the Google sign-in window. Tap Continue with Google to try again.";
+  if (msg.includes("cancelled-popup-request"))
+    return "The Google sign-in was interrupted. Tap Continue with Google to try again.";
   return "Sign in failed. Please try again.";
 }
 
@@ -36,7 +40,7 @@ type HeroAuthCardProps = {
 };
 
 export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
-  const { login, loginWithGoogle, refreshClaims } = useAuth();
+  const { login, loginWithGoogle, loginWithGoogleRedirect, refreshClaims } = useAuth();
 
   const [mode, setMode] = useState<"login" | "forgot">("login");
   const [email, setEmail] = useState("");
@@ -45,6 +49,7 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
   const [busy, setBusy] = useState(false);
   const [showGoogleGlow, setShowGoogleGlow] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
+  const [showFullPageGoogle, setShowFullPageGoogle] = useState(false);
 
   const [resetEmail, setResetEmail] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
@@ -107,6 +112,7 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
 
   const submitGoogle = useCallback(async () => {
     setError(null);
+    setShowFullPageGoogle(false);
     setShowGoogleGlow(false);
     setBusy(true);
     try {
@@ -127,7 +133,15 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
       const session = await refreshClaims();
       await onSuccess?.(session);
     } catch (err) {
-      setError(friendlyAuthError(err));
+      const friendly = friendlyAuthError(err);
+      if (friendly === "POPUP_BLOCKED") {
+        // Popup truly could not open (e.g. inside an in-app webview). Stay on
+        // this page — offer the full-page sign-in as an explicit choice.
+        setError(null);
+        setShowFullPageGoogle(true);
+      } else {
+        setError(friendly);
+      }
     } finally {
       setBusy(false);
     }
@@ -264,6 +278,22 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
               </button>
               <LastUsedBadge method="google" />
             </div>
+
+            {showFullPageGoogle && (
+              <div className="mt-3 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning">
+                <p>Your browser blocked the Google popup, so sign-in can&apos;t open over this page here.</p>
+                <button
+                  type="button"
+                  className="mt-1.5 font-medium text-accent hover:underline"
+                  onClick={() => void loginWithGoogleRedirect()}
+                >
+                  Continue with full-page Google sign-in →
+                </button>
+                <p className="mt-1 text-xs text-slate">
+                  Tip: opening this site in Chrome directly usually lets the popup work.
+                </p>
+              </div>
+            )}
 
             <Link href="/signup" className="btn btn-ghost btn-lg mt-3 max-md:mt-2 w-full max-md:!text-xs max-md:!px-3 max-md:!py-1.5">
               Create account
