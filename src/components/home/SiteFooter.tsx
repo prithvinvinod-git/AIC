@@ -141,7 +141,7 @@ export default function SiteFooter() {
                   <li className="border-t border-silver pt-2">
                     <div className="mb-1 font-mono text-xs text-stone">Direct Campus Desk</div>
                     <a
-                      href="mailto:servox@gmail.com"
+                      href="mailto:servoxphi@gmail.com"
                       className="group inline-flex items-center gap-1.5 font-medium text-accent transition-colors hover:text-accent-hover"
                     >
                       <svg
@@ -157,7 +157,7 @@ export default function SiteFooter() {
                         <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
                       </svg>
                       <span className="underline decoration-accent/40 decoration-1 underline-offset-2">
-                        servox@gmail.com
+                        servoxphi@gmail.com
                       </span>
                     </a>
                   </li>
