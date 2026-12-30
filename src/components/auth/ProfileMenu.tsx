@@ -48,7 +48,7 @@ export default function ProfileMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`group flex items-center rounded-full border bg-white pl-1 pr-3 py-1 transition-all ${
+        className={`group flex items-center rounded-full border bg-white pl-1 pr-3 py-1 transition-all cursor-pointer ${
           open ? "border-stone shadow-sm" : "border-silver hover:border-stone hover:bg-paper"
         }`}
       >

@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CircleCheckBig, Clock3, Download, MapPin, ShieldAlert, Copy, Check } from "lucide-react";
+import { ArrowLeft, CircleCheckBig, Clock3, Download, MapPin, ShieldAlert, Copy } from "lucide-react";
 import { downloadIssueReceipt } from "@/lib/receiptPdf";
 import { useIssue } from "@/hooks/useIssue";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -19,6 +19,7 @@ import { canApproveEscalation, escalationReviewerLabel } from "@/lib/escalationB
 import { CurrentHolderPill } from "@/components/issues/CurrentHolderPill";
 import { Timeline } from "@/components/issues/Timeline";
 import { deadlineLabel, formatDateTime, timeAgo } from "@/lib/format";
+import { useToast } from "@/components/ui/Toast";
 import type { Role } from "@/lib/types";
 
 export default function IssueDetailPage() {
@@ -27,20 +28,33 @@ export default function IssueDetailPage() {
   const id = params.id;
   const { issue, timeline, comments, error, reload } = useIssue(id);
   const { claims, user } = useAuth();
+  const { show: showToast } = useToast();
 
   const [closeOpen, setCloseOpen] = useState(false);
   const [receiptBusy, setReceiptBusy] = useState(false);
-  const [showDocId, setShowDocId] = useState(false);
-  const [idCopied, setIdCopied] = useState(false);
+  const [showDocIdPopup, setShowDocIdPopup] = useState(false);
+  const [popupPosition, setPopupPosition] = useState<{ top: number; left: number } | null>(null);
+  const titleRef = useRef<HTMLButtonElement>(null);
 
   const canSeeDocId = claims?.role === "admin" || claims?.role === "principal";
+
+  const openDocIdPopup = useCallback(() => {
+    if (titleRef.current) {
+      const rect = titleRef.current.getBoundingClientRect();
+      setPopupPosition({
+        top: rect.bottom + window.scrollY,
+        left: rect.left + window.scrollX,
+      });
+      setShowDocIdPopup(true);
+    }
+  }, []);
 
   const copyDocId = useCallback(async () => {
     if (!issue || !issue.id) return;
     try {
       await navigator.clipboard.writeText(issue.id);
-      setIdCopied(true);
-      setTimeout(() => setIdCopied(false), 2000);
+      showToast({ type: "success", title: "Copied", message: "Issue ID copied to clipboard" });
+      setShowDocIdPopup(false);
     } catch {
       // Fallback for non-secure contexts
       const textarea = document.createElement("textarea");
@@ -49,10 +63,10 @@ export default function IssueDetailPage() {
       textarea.select();
       document.execCommand("copy");
       document.body.removeChild(textarea);
-      setIdCopied(true);
-      setTimeout(() => setIdCopied(false), 2000);
+      showToast({ type: "success", title: "Copied", message: "Issue ID copied to clipboard" });
+      setShowDocIdPopup(false);
     }
-  }, [issue]);
+  }, [issue, showToast]);
 
   const downloadReceipt = useCallback(async () => {
     if (!issue || !timeline) return;
@@ -119,31 +133,44 @@ export default function IssueDetailPage() {
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-slate">{issue.issueNo}</p>
           {canSeeDocId ? (
-            <button
-              type="button"
-              className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink text-left hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 rounded"
-              onClick={() => setShowDocId((prev) => !prev)}
-              aria-expanded={showDocId}
-              aria-label={showDocId ? "Hide internal issue ID" : "Show internal issue ID"}
-            >
-              {issue.title}
-            </button>
-          ) : (
-            <h1 className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink" title={`${issue.issueNo} · ${issue.title}`}>{issue.title}</h1>
-          )}
-          {canSeeDocId && showDocId && (
-            <div className="mt-2 flex items-center gap-2 text-sm text-slate">
-              <span className="font-medium">Internal issue ID:</span>
-              <code className="font-mono select-all bg-silver/50 px-2 py-0.5 rounded text-xs">{issue.id}</code>
+            <>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm p-1.5"
-                onClick={copyDocId}
-                aria-label={idCopied ? "Copied" : "Copy internal issue ID"}
+                ref={titleRef}
+                className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink text-left hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 rounded cursor-pointer"
+                onClick={openDocIdPopup}
+                aria-expanded={showDocIdPopup}
+                aria-label="Show internal issue ID"
               >
-                {idCopied ? <Check className="h-[14px] w-[14px] text-success" /> : <Copy className="h-[14px] w-[14px] text-slate" />}
+                {issue.title}
               </button>
-            </div>
+              {showDocIdPopup && popupPosition && (
+                <div
+                  className="fixed z-50 pointer-events-none"
+                  style={{
+                    top: popupPosition.top,
+                    left: popupPosition.left,
+                  }}
+                >
+                  <div className="pointer-events-auto animate-panel-in rounded-lg border border-silver bg-white px-3 py-2 shadow-lg text-xs">
+                    <div className="flex items-center gap-2 text-slate">
+                      <span className="font-medium">Firestore ID:</span>
+                      <code className="font-mono bg-silver/50 px-2 py-0.5 rounded">{issue.id}</code>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm p-1.5"
+                        onClick={copyDocId}
+                        aria-label="Copy internal issue ID"
+                      >
+                        <Copy className="h-[14px] w-[14px] text-slate" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <h1 className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink" title={`${issue.issueNo} · ${issue.title}`}>{issue.title}</h1>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <StatusBadge status={issue.status} />
