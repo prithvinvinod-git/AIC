@@ -284,9 +284,12 @@ export default function IssueHistoryPage() {
           <table className="w-full min-w-[820px] text-left text-sm max-md:min-w-0 max-md:text-xs">
             <thead>
               <tr className="border-b border-silver text-xs uppercase tracking-wide text-slate">
-                <th className="w-[35%] px-4 py-3 max-md:w-[65%] max-md:px-3 max-md:py-2 font-medium">Issue</th>
-                <th className="w-[15%] px-4 py-3 max-md:w-[17.5%] max-md:px-3 max-md:py-2 font-medium">Department</th>
-                <th className="w-[15%] px-4 py-3 max-md:w-[17.5%] max-md:px-3 max-md:py-2 font-medium">Category</th>
+                <th className="w-[35%] max-md:w-[75%] px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Issue</th>
+                <th className="w-[15%] max-md:w-[12.5%] px-4 py-3 max-md:px-3 max-md:py-2 font-medium">
+                  <span className="hidden max-md:inline">Dept</span>
+                  <span className="inline max-md:hidden">Department</span>
+                </th>
+                <th className="w-[15%] max-md:w-[12.5%] px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Category</th>
                 <th className="w-[10%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Status</th>
                 <th className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Priority</th>
                 <th className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Board</th>
@@ -305,7 +308,7 @@ export default function IssueHistoryPage() {
                   role="button"
                   aria-label={`View details for ${i.issueNo}`}
                 >
-                  <td className="w-[35%] max-md:w-[65%] max-w-[260px] px-4 py-3 max-md:px-3 max-md:py-2">
+                  <td className="w-[35%] max-md:w-[75%] max-w-[260px] px-4 py-3 max-md:px-3 max-md:py-2">
                     <Link href={`/issues/${i.id}`} className="group block" onClick={(e) => e.stopPropagation()}>
                       <span className="text-xs text-slate">{i.issueNo}</span>
                       <span className="block truncate font-medium text-ink group-hover:text-primary">
@@ -313,8 +316,8 @@ export default function IssueHistoryPage() {
                       </span>
                     </Link>
                   </td>
-                  <td className="w-[15%] max-md:w-[17.5%] px-4 py-3 max-md:px-3 max-md:py-2 text-graphite">{i.department}</td>
-                  <td className="w-[15%] max-md:w-[17.5%] px-4 py-3 max-md:px-3 max-md:py-2 text-slate">{i.routing?.categoryName || "—"}</td>
+                  <td className="w-[15%] max-md:w-[12.5%] px-4 py-3 max-md:px-3 max-md:py-2 text-graphite">{i.department}</td>
+                  <td className="w-[15%] max-md:w-[12.5%] px-4 py-3 max-md:px-3 max-md:py-2 text-slate">{i.routing?.categoryName || "—"}</td>
                   <td className="w-[10%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2">
                     <StatusBadge status={i.status} />
                   </td>
@@ -549,7 +552,7 @@ export default function IssueHistoryPage() {
                         : `Hide ${selectedIssue.issueNo} from the dashboard board`
                     }
                     aria-pressed={!!selectedIssue.boardHidden}
-                    className={`btn btn-sm w-full flex items-center justify-center gap-2 ${selectedIssue.boardHidden ? "btn-danger" : "btn-primary"}`}
+                    className={`btn btn-sm w-[75%] mx-auto flex items-center justify-center gap-2 ${selectedIssue.boardHidden ? "btn-danger" : "btn-primary"}`}
                     style={selectedIssue.boardHidden ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
                   >
                     {selectedIssue.boardHidden ? (
@@ -577,7 +580,7 @@ export default function IssueHistoryPage() {
                         : `Revoke the public tracking link for ${selectedIssue.issueNo}`
                     }
                     aria-pressed={!!selectedIssue.trackingRevoked}
-                    className={`btn btn-sm w-full flex items-center justify-center gap-2 ${selectedIssue.trackingRevoked ? "btn-danger" : "btn-primary"}`}
+                    className={`btn btn-sm w-[75%] mx-auto flex items-center justify-center gap-2 ${selectedIssue.trackingRevoked ? "btn-danger" : "btn-primary"}`}
                     style={selectedIssue.trackingRevoked ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
                   >
                     {selectedIssue.trackingRevoked ? (
