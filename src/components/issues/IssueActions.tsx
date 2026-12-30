@@ -717,6 +717,7 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
   const [item, setItem] = useState("");
   const [qty, setQty] = useState("1");
   const [needsApproval, setNeedsApproval] = useState(false);
+  const [localReqs, setLocalReqs] = useState<Requirement[]>(issue.requirements);
   const { showError, errorEl } = useActionError();
   const canEdit = claims && ["maintenance", "admin"].includes(claims.role);
   const canRemove =
@@ -728,10 +729,12 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
     async (e: React.FormEvent) => {
       e.preventDefault();
       try {
-        await api(`/api/issues/${issue.id}/requirements`, {
+        const res = await api<{ requirement: Requirement }>(`/api/issues/${issue.id}/requirements`, {
           method: "POST",
           body: JSON.stringify({ item, qty: Number(qty) || 1, needsApproval }),
         });
+        // Optimistic add
+        setLocalReqs((prev) => [...prev, res.requirement]);
         setItem("");
         setQty("1");
         setNeedsApproval(false);
@@ -745,37 +748,52 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
 
   const remove = useCallback(
     async (r: Requirement) => {
+      if (!r.id) return;
+      // Optimistic remove
+      const prevReqs = localReqs;
+      setLocalReqs((prev) => prev.filter((x) => x.id !== r.id));
       try {
-        await api(`/api/issues/${issue.id}/requirements/${(r as Requirement & { id?: string }).id}`, {
-          method: "DELETE",
-        });
+        await api(`/api/issues/${issue.id}/requirements/${r.id}`, { method: "DELETE" });
         onChanged();
       } catch {
+        // Revert on failure
+        setLocalReqs(prevReqs);
         showError("Failed to remove requirement.");
       }
     },
-    [issue.id, onChanged, showError]
+    [issue.id, localReqs, onChanged, showError]
   );
 
   const toggle = useCallback(
     async (r: Requirement) => {
+      if (!r.id) return;
+      const newResolved = !r.resolved;
+      // Optimistic toggle
+      setLocalReqs((prev) =>
+        prev.map((x) => (x.id === r.id ? { ...x, resolved: newResolved } : x))
+      );
       try {
-        await api(`/api/issues/${issue.id}/requirements/${(r as Requirement & { id?: string }).id}`, {
+        await api(`/api/issues/${issue.id}/requirements/${r.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ resolved: !r.resolved }),
+          body: JSON.stringify({ resolved: newResolved }),
         });
         onChanged();
       } catch {
+        // Revert on failure
+        setLocalReqs((prev) =>
+          prev.map((x) => (x.id === r.id ? { ...x, resolved: r.resolved } : x))
+        );
         showError("Failed to update requirement.");
       }
     },
-    [issue.id, onChanged, showError]
+    [issue.id, localReqs, onChanged, showError]
   );
 
   const resubmit = useCallback(
     async (r: Requirement) => {
+      if (!r.id) return;
       try {
-        await api(`/api/issues/${issue.id}/requirements/${(r as Requirement & { id?: string }).id}`, {
+        await api(`/api/issues/${issue.id}/requirements/${r.id}`, {
           method: "PATCH",
           body: JSON.stringify({ item: r.item, qty: r.qty }),
         });
@@ -790,11 +808,11 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
   return (
     <div className="card">
       <p className="font-medium text-graphite">Requirements</p>
-      {issue.requirements.length === 0 ? (
+      {localReqs.length === 0 ? (
         <p className="mt-2 text-sm text-slate">No requirements logged yet.</p>
       ) : (
         <ul className="mt-3 flex flex-col gap-1.5">
-          {issue.requirements.map((r, i) => {
+          {localReqs.map((r, i) => {
             const isApproval = !!r.needsApproval;
             const isApprovalApproved = isApproval && r.approvalStatus === "approved";
             const isApprovalRejected = isApproval && r.approvalStatus === "rejected";

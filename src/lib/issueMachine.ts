@@ -647,7 +647,7 @@ export async function applyTransition(
     const ref = db.doc(`issues/${issueId}`);
     const snap = await tx.get(ref);
     if (!snap.exists) throw new MachineError("Issue not found.", 404);
-    const issue = { id: issueId, ...(snap.data() as Issue) };
+    const issue = snap.data() as Issue;
 
     const scopeError = actorScopeError(issue, actor);
     if (scopeError) throw new MachineError(scopeError, 403);
@@ -1061,7 +1061,7 @@ export async function escalateForSafety(
   const db = opts.db || adminDb();
   const snap = await db.doc(`issues/${issueId}`).get();
   if (!snap.exists) return null;
-  const issue = { id: issueId, ...(snap.data() as Issue) };
+  const issue = snap.data() as Issue;
   if (issue.status !== "NEW") return null;
   const flags = (issue.aiSuggestion?.safetyFlags || []).filter(Boolean);
   if (!flags.length) return null;

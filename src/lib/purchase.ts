@@ -29,7 +29,7 @@ export function writePurchaseRecord(
   issue: Issue,
   req: Requirement,
   approver: { uid: string; name: string },
-  source: "purchase" | "senior"
+  source: "purchase" | "senior" | "principal"
 ): void {
   const unitPrice = req.price && req.price >= 0 ? req.price : 0;
   const qty = req.qty && req.qty > 0 ? req.qty : 1;

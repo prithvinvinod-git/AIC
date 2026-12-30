@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, CircleCheckBig, Clock3, Download, MapPin, ShieldAlert, Copy } from "lucide-react";
 import { downloadIssueReceipt } from "@/lib/receiptPdf";
@@ -48,6 +48,32 @@ export default function IssueDetailPage() {
       setShowDocIdPopup(true);
     }
   }, []);
+
+  // Close popup when clicking outside OR scrolling
+  useEffect(() => {
+    if (!showDocIdPopup) return;
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node;
+      if (
+        titleRef.current &&
+        !titleRef.current.contains(target) &&
+        !(target as Element).closest(".fixed.z-50")
+      ) {
+        setShowDocIdPopup(false);
+      }
+    };
+    const handleScroll = () => {
+      setShowDocIdPopup(false);
+    };
+    document.addEventListener("click", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      document.removeEventListener("click", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [showDocIdPopup]);
 
   const copyDocId = useCallback(async () => {
     if (!issue || !issue.id) return;

@@ -31,10 +31,12 @@ import { Loading, EmptyState, BoardErrorState } from "@/components/ui/States";
 import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/Badge";
 import { api, ApiError } from "@/lib/clientApi";
-import { useActionError } from "@/components/ui/Toast";
+import { useActionError, useToast } from "@/components/ui/Toast";
 import { CATEGORY_COLORS } from "@/lib/chartColors";
 import { assertRouteAccess } from "@/lib/roleGuards";
 import { isHazardIssue } from "@/lib/hazard";
+import { RequirementCheck } from "@/components/issues/RequirementCheck";
+import RequirementDetailModal from "@/components/issues/RequirementDetailModal";
 import type { Issue, Requirement } from "@/lib/types";
 
 type Tab = "queue" | "history" | "analytics";
@@ -52,7 +54,7 @@ interface PurchaseRecord {
   title: string;
   approvedAt: string;
   approvedBy?: { uid: string; name: string };
-  source?: "purchase" | "senior";
+  source?: "purchase" | "senior" | "principal";
   seniorApproved?: boolean;
 }
 
@@ -71,7 +73,11 @@ interface AnalyticsResponse {
 
 const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 
-const sourceLabel = (s?: string) => (s === "senior" ? "Senior" : "Purchase");
+const sourceLabel = (s?: string) => {
+  if (s === "senior") return "Senior";
+  if (s === "principal") return "Principal";
+  return "Purchase";
+};
 
 export default function PurchasePage() {
   const { claims } = useAuth();
@@ -85,6 +91,8 @@ export default function PurchasePage() {
   const [rejecting, setRejecting] = useState<{ issue: Issue; req: Requirement } | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [selectedReq, setSelectedReq] = useState<{ issue: Issue; req: Requirement } | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
 
   const [history, setHistory] = useState<PurchaseRecord[] | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -213,11 +221,6 @@ export default function PurchasePage() {
           issues={issues}
           error={error}
           reload={reload}
-          prices={prices}
-          setPrices={setPrices}
-          busy={busy}
-          approve={approve}
-          onReject={setRejecting}
         />
       )}
 
@@ -336,6 +339,18 @@ export default function PurchasePage() {
           </div>
         </div>
       </Modal>
+
+      {selectedReq && (
+        <RequirementDetailModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={() => void reload()}
+          requirement={selectedReq.req}
+          issueId={selectedReq.issue.id}
+          userRole={claims?.role || ""}
+          isPurchaseTeam={true}
+        />
+      )}
     </div>
   );
 }
@@ -344,22 +359,15 @@ function QueueTab({
   issues,
   error,
   reload,
-  prices,
-  setPrices,
-  busy,
-  approve,
-  onReject,
 }: {
   issues: Issue[] | null;
   error: string | null;
   reload: () => void;
-  prices: Record<string, string>;
-  setPrices: React.Dispatch<React.SetStateAction<Record<string, string>>>;
-  busy: boolean;
-  approve: (issue: Issue, req: Requirement) => void;
-  onReject: (v: { issue: Issue; req: Requirement }) => void;
 }) {
   const router = useRouter();
+  const { show: showToast } = useToast();
+  const [selectedReq, setSelectedReq] = useState<{ issue: Issue; req: Requirement } | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
 
   if (!issues) return <Loading label="Loading purchase requests…" />;
   if (error) return <BoardErrorState message={error} onRetry={() => void reload()} />;
@@ -372,6 +380,11 @@ function QueueTab({
       />
     );
   }
+
+  const handleToggleReq = (issue: Issue, req: Requirement) => {
+    setSelectedReq({ issue, req });
+    setModalOpen(true);
+  };
 
   return (
     <div className="grid items-stretch gap-4 sm:grid-cols-2 md:gap-6 lg:grid-cols-3">
@@ -402,92 +415,66 @@ function QueueTab({
             </button>
 
             <ul className="flex flex-col gap-2">
-              {flagged.map((r) =>
-                r.approvalStatus === "approved" ? (
-                  <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-success-soft px-3 py-2 text-sm max-md:flex-wrap">
-                    <span className="text-success">
-                      {r.item} ×{r.qty}
-                    </span>
-                    <span className="text-xs font-medium text-success">
-                      <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-                      {inr((r.price ?? 0) * (r.qty || 1))}
-                    </span>
-                  </li>
-                ) : r.approvalStatus === "rejected" ? (
-                  <li
-                    key={r.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm max-md:flex-wrap"
-                    title={r.rejectReason}
-                  >
-                    <span className="text-danger">
-                      {r.item} ×{r.qty}
-                    </span>
-                    <span className="text-xs font-medium text-danger">
-                      <XCircle className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-                      Rejected
-                    </span>
-                  </li>
-                ) : r.seniorApprovalRequired ? (
-                  <li key={r.id} className="rounded-lg bg-warning-soft px-3 py-2">
-                    <p className="text-sm text-graphite">
-                      {r.item} ×{r.qty}
-                      <span className="ml-2 text-[10px] font-medium uppercase tracking-wide text-warning">
-                        awaiting senior approval
+              {flagged.map((r) => {
+                const isApproved = r.approvalStatus === "approved";
+                const isRejected = r.approvalStatus === "rejected";
+                const isPendingPrincipal = r.needsPrincipalApproval && !isApproved && !isRejected;
+                const isSenior = r.seniorApprovalRequired && !isApproved && !isRejected;
+
+                if (isApproved) {
+                  return (
+                    <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-success-soft px-3 py-2 text-sm max-md:flex-wrap">
+                      <span className="text-success">{r.item} ×{r.qty}</span>
+                      <span className="text-xs font-medium text-success">
+                        <CheckCircle2 className="mr-1 inline h-3.5 w-3.5" aria-hidden />
+                        {inr((r.price ?? 0) * (r.qty || 1))}
                       </span>
-                    </p>
-                    <p className="mt-1 flex items-center gap-1 text-xs text-warning">
-                      <Clock className="h-3 w-3" aria-hidden />
-                      {inr((r.price ?? 0) * (r.qty || 1))} · submitted{" "}
-                      {r.submittedAt ? new Date(r.submittedAt).toLocaleDateString() : ""} — HOD/Principal will decide.
-                    </p>
-                  </li>
-                ) : (
+                    </li>
+                  );
+                }
+                if (isRejected) {
+                  return (
+                    <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm max-md:flex-wrap" title={r.rejectReason}>
+                      <span className="text-danger">{r.item} ×{r.qty}</span>
+                      <span className="text-xs font-medium text-danger"><XCircle className="mr-1 inline h-3.5 w-3.5" aria-hidden /> Rejected</span>
+                    </li>
+                  );
+                }
+                if (isPendingPrincipal) {
+                  return (
+                    <li key={r.id} className="rounded-lg bg-accent-soft px-3 py-2">
+                      <p className="text-sm text-graphite">{r.item} ×{r.qty} <span className="ml-2 text-[10px] font-medium uppercase tracking-wide text-accent"> awaiting Principal approval </span></p>
+                      <p className="mt-1 flex items-center gap-1 text-xs text-accent"><Clock className="h-3 w-3" aria-hidden /> {inr((r.price ?? 0) * (r.qty || 1))} — Principal will decide.</p>
+                    </li>
+                  );
+                }
+                if (isSenior) {
+                  return (
+                    <li key={r.id} className="rounded-lg bg-warning-soft px-3 py-2">
+                      <p className="text-sm text-graphite">{r.item} ×{r.qty} <span className="ml-2 text-[10px] font-medium uppercase tracking-wide text-warning"> awaiting senior approval </span></p>
+                      <p className="mt-1 flex items-center gap-1 text-xs text-warning"><Clock className="h-3 w-3" aria-hidden /> {inr((r.price ?? 0) * (r.qty || 1))} · submitted {r.submittedAt ? new Date(r.submittedAt).toLocaleDateString() : ""} — HOD/Principal will decide.</p>
+                    </li>
+                  );
+                }
+                // Pending - can be toggled by purchase team
+                return (
                   <li key={r.id} className="rounded-lg bg-warning-soft px-3 py-2">
-                    <p className="text-sm text-graphite">
-                      {r.item} ×{r.qty}
-                      <span className="ml-2 text-[10px] font-medium uppercase tracking-wide text-warning">
-                        pending approval
-                      </span>
-                    </p>
-                    <div className="mt-2 flex items-center gap-2 max-md:flex-wrap">
-                      <label className="flex items-center gap-1 text-xs text-slate">
-                        ₹
-                        <input
-                          className="input h-8 w-24 text-sm"
-                          type="number"
-                          min={0}
-                          step="any"
-                          value={prices[r.id ?? ""] ?? ""}
-                          placeholder="0"
-                          onChange={(e) => setPrices((p) => ({ ...p, [r.id ?? ""]: e.target.value }))}
-                        />
-                      </label>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        disabled={busy}
-                        onClick={() => approve(issue, r)}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        className="btn btn-ghost btn-sm text-danger"
-                        disabled={busy}
-                        onClick={() => onReject({ issue, req: r })}
-                      >
-                        Reject
-                      </button>
-                      {(() => {
-                        const pv = Math.max(0, Number(prices[r.id ?? ""] ?? "") || 0);
-                        return pv > 0 ? (
-                          <span className="text-xs font-medium text-graphite">
-                            = {inr(pv * (r.qty || 1))}
-                          </span>
-                        ) : null;
-                      })()}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="cursor-pointer" onClick={() => handleToggleReq(issue, r)}>
+                          <RequirementCheck
+                            checked={r.resolved}
+                            onToggle={() => handleToggleReq(issue, r)}
+                            title={r.resolved ? "Mark as unresolved" : "Mark as resolved"}
+                          />
+                        </span>
+                        <span className={`min-w-0 truncate ${r.resolved ? "text-slate line-through" : "text-graphite"}`}>{r.item} ×{r.qty}</span>
+                      </div>
+                      <span className="text-xs font-medium text-warning shrink-0">pending approval</span>
                     </div>
                   </li>
-                )
-              )}
+                );
+              })}
             </ul>
 
             {pending.length > 0 && (

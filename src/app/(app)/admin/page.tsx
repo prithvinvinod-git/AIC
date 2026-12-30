@@ -103,9 +103,7 @@ function UsersTab() {
   const { claims } = useAuth();
   const [userTab, setUserTab] = useState<UserTab>("Regular users");
   const [users, setUsers] = useState<AppUser[] | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<AppUser | null>(null);
   const [selectedUser, setSelectedUser] = useState<AppUser | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const { showError } = useActionError();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -202,23 +200,6 @@ function UsersTab() {
         await load();
       } catch (e) {
         showError(e);
-      }
-    },
-    [load, showError]
-  );
-
-  const deleteUser = useCallback(
-    async (u: AppUser) => {
-      if (!u.uid) return;
-      setDeleting(true);
-      try {
-        await api(`/api/admin/users?uid=${encodeURIComponent(u.uid)}`, { method: "DELETE" });
-        setPendingDelete(null);
-        await load();
-      } catch (e) {
-        showError(e);
-      } finally {
-        setDeleting(false);
       }
     },
     [load, showError]
@@ -492,13 +473,23 @@ function UsersTab() {
                       >
                         {u.isActive ? "Active" : "Disabled"}
                       </button>
-                      <button
-                        className="btn btn-sm btn-ghost text-danger hover:bg-danger-soft max-md:px-2 max-md:py-1 max-md:text-[11px]"
-                        onClick={() => setPendingDelete(u)}
-                        aria-label={`Delete ${u.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
-                      </button>
+                      {claims?.role === "admin" && (
+                        <button
+                          className="btn btn-sm btn-ghost text-danger hover:bg-danger-soft max-md:px-2 max-md:py-1 max-md:text-[11px]"
+                          onClick={async () => {
+                            if (!u.uid) return;
+                            try {
+                              await api(`/api/admin/users?uid=${encodeURIComponent(u.uid)}`, { method: "DELETE" });
+                              await load();
+                            } catch (e) {
+                              showError(e);
+                            }
+                          }}
+                          aria-label={`Delete ${u.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -639,37 +630,25 @@ function UsersTab() {
             >
               {selectedUser?.isActive ? "Disable account" : "Enable account"}
             </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              onClick={() => {
-                setPendingDelete(selectedUser);
-                setSelectedUser(null);
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
-            </button>
+            {claims?.role === "admin" && selectedUser?.uid && (
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={async () => {
+                  if (!selectedUser?.uid) return;
+                  try {
+                    await api(`/api/admin/users?uid=${encodeURIComponent(selectedUser.uid)}`, { method: "DELETE" });
+                    setSelectedUser(null);
+                    await load();
+                  } catch (e) {
+                    showError(e);
+                  }
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+              </button>
+            )}
           </div>
-        </div>
-      </Modal>
-
-      <Modal open={pendingDelete !== null} onClose={() => setPendingDelete(null)} title="Delete user">
-        <p className="text-sm text-graphite">
-          Delete <span className="font-semibold">{pendingDelete?.name}</span> ({pendingDelete?.email})? This
-          removes their account and cannot be undone.
-        </p>
-        <div className="mt-[20px] flex justify-end gap-2">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPendingDelete(null)} disabled={deleting}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger btn-sm"
-            onClick={() => pendingDelete && void deleteUser(pendingDelete)}
-            disabled={deleting}
-          >
-            {deleting ? "Deleting…" : "Delete"}
-          </button>
         </div>
       </Modal>
 

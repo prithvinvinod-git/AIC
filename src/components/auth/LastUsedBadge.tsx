@@ -1,18 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { getLastAuthMethod, type AuthMethod } from "@/lib/lastAuthMethod";
+
+function getSnapshot() {
+  if (typeof window === "undefined") return null;
+  return getLastAuthMethod();
+}
+
+function subscribe(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
 
 /** Small "Last used" badge shown at the top-right of an auth-method button.
  *  Place inside a `relative` wrapper around the button. */
 export function LastUsedBadge({ method }: { method: AuthMethod }) {
-  const [last, setLast] = useState<AuthMethod | null>(() => getLastAuthMethod());
-
-  useEffect(() => {
-    const onStorage = () => setLast(getLastAuthMethod());
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  const last = useSyncExternalStore(subscribe, getSnapshot, () => null);
 
   if (last !== method) return null;
 

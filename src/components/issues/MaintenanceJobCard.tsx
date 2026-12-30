@@ -10,9 +10,10 @@ import { IssuePhotos } from "@/components/ui/IssuePhotos";
 import { Modal } from "@/components/ui/Modal";
 import { FeedbackStars } from "@/components/ui/FeedbackStars";
 import { formatDateTime } from "@/lib/format";
-import { useActionError } from "@/components/ui/Toast";
+import { useActionError, useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { RequirementCheck } from "@/components/issues/RequirementCheck";
+import RequirementDetailModal from "@/components/issues/RequirementDetailModal";
 import { SlaBreachLine } from "@/components/issues/SlaBreachLine";
 import { isHazardIssue } from "@/lib/hazard";
 
@@ -33,6 +34,7 @@ export function MaintenanceJobCard({
 }) {
   const router = useRouter();
   const { user, claims } = useAuth();
+  const { show: showToast } = useToast();
   const [mode, setMode] = useState<"start" | "block" | "complete" | "req" | "draft" | null>(null);
   const [note, setNote] = useState("");
   const [reqItem, setReqItem] = useState("");
@@ -41,6 +43,8 @@ export function MaintenanceJobCard({
   const [busy, setBusy] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [draft, setDraft] = useState<DraftRequirement[] | null>(null);
+  const [selectedReq, setSelectedReq] = useState<Requirement | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const { showError, errorEl } = useActionError();
   const canRemove =
     claims?.role === "admin" ||
@@ -166,17 +170,29 @@ export function MaintenanceJobCard({
 
   const toggleRequirement = useCallback(
     async (r: Requirement) => {
+      // Optimistic UI: immediately update local state
+      const previousResolved = r.resolved;
+      const optimisticReq = { ...r, resolved: !r.resolved };
+      setSelectedReq(optimisticReq);
+      setModalOpen(true);
+
       try {
         await api(`/api/issues/${issue.id}/requirements/${(r as Requirement & { id?: string }).id}`, {
           method: "PATCH",
           body: JSON.stringify({ resolved: !r.resolved }),
         });
+        showToast({ type: "success", title: "Updated", message: "Requirement status updated." });
         onRefresh();
       } catch {
-        showError("Failed to update requirement.");
+        // Revert on error
+        showToast({ type: "error", title: "Error", message: "Failed to update requirement. Reverted." });
+        setSelectedReq({ ...optimisticReq, resolved: previousResolved });
+        onRefresh();
+      } finally {
+        setModalOpen(false);
       }
     },
-    [issue.id, onRefresh, showError]
+    [issue.id, onRefresh, showError, showToast]
   );
 
   const resubmitRequirement = useCallback(
@@ -478,6 +494,8 @@ export function MaintenanceJobCard({
             const isApproval = !!r.needsApproval;
             const isApprovalRejected = isApproval && r.approvalStatus === "rejected";
             const isApprovalApproved = isApproval && r.approvalStatus === "approved";
+            const isPendingPrincipal = isApproval && r.needsPrincipalApproval && !isApprovalApproved && !isApprovalRejected;
+            const isSenior = isApproval && r.seniorApprovalRequired && !isApprovalApproved && !isApprovalRejected;
             const toggleable = !isApproval;
             return (
               <li key={`${(r as Requirement & { id?: string }).id || i}`} className="flex min-w-0 items-center gap-3 text-sm">
@@ -488,11 +506,13 @@ export function MaintenanceJobCard({
                     title={r.resolved ? "Resolved" : "Unresolved"}
                   />
                 ) : (
-                  <RequirementCheck
-                    checked={r.resolved}
-                    onToggle={() => void toggleRequirement(r)}
-                    title={r.resolved ? "Mark as unresolved" : "Mark as resolved"}
-                  />
+                  <span className="cursor-pointer" onClick={() => void toggleRequirement(r)}>
+                    <RequirementCheck
+                      checked={r.resolved}
+                      onToggle={() => void toggleRequirement(r)}
+                      title={r.resolved ? "Mark as unresolved" : "Mark as resolved"}
+                    />
+                  </span>
                 )}
                 <span className={`min-w-0 flex-1 truncate ${r.resolved ? "text-slate line-through" : "text-graphite"}`}>
                   {r.item} ×{r.qty}
@@ -511,6 +531,14 @@ export function MaintenanceJobCard({
                       title={r.rejectReason || "Rejected"}
                     >
                       Rejected
+                    </span>
+                  ) : isPendingPrincipal ? (
+                    <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                      Awaiting Principal approval
+                    </span>
+                  ) : isSenior ? (
+                    <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
+                      Awaiting senior approval
                     </span>
                   ) : (
                     <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
@@ -623,6 +651,18 @@ export function MaintenanceJobCard({
           </div>
         </div>
       </Modal>
+
+      {selectedReq && (
+        <RequirementDetailModal
+          open={modalOpen}
+          onClose={() => setModalOpen(false)}
+          onSaved={() => void onRefresh()}
+          requirement={selectedReq}
+          issueId={issue.id}
+          userRole={claims?.role || ""}
+          isPurchaseTeam={false}
+        />
+      )}
     </div>
   );
 }

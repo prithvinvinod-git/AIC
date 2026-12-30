@@ -113,12 +113,27 @@ export function CommentsSection({ issueId, comments, onReload }: Props) {
   const toggleLike = useCallback(
     async (c: Comment) => {
       if (!c.id || likeBusy) return;
-      setLikeBusy(c.id);
+      const wasLiked = !!(userId && (c.likedByUids ?? []).includes(userId));
+      const newLiked = !wasLiked;
+      const newLikes = wasLiked ? (c.likes || 1) - 1 : (c.likes || 0) + 1;
+
+      // Optimistic update - instant UI change
+      setItems((prev) =>
+        prev.map((x) => {
+          if (x.id !== c.id) return x;
+          const uids = new Set(x.likedByUids ?? []);
+          if (newLiked) uids.add(userId!);
+          else uids.delete(userId!);
+          return { ...x, likes: newLikes, likedByUids: [...uids] };
+        })
+      );
+
       try {
         const res = await api<{ liked: boolean; likes: number }>(
           `/api/issues/${issueId}/comments/${c.id}/like`,
           { method: "POST" }
         );
+        // Server confirmed - update with exact server values
         setItems((prev) =>
           prev.map((x) => {
             if (x.id !== c.id) return x;
@@ -129,12 +144,20 @@ export function CommentsSection({ issueId, comments, onReload }: Props) {
           })
         );
       } catch (e2) {
+        // Revert on failure
+        setItems((prev) =>
+          prev.map((x) => {
+            if (x.id !== c.id) return x;
+            const uids = new Set(x.likedByUids ?? []);
+            if (wasLiked) uids.add(userId!);
+            else uids.delete(userId!);
+            return { ...x, likes: c.likes, likedByUids: [...uids] };
+          })
+        );
         showError(e2);
-      } finally {
-        setLikeBusy(null);
       }
     },
-    [issueId, likeBusy, userId, showError]
+    [issueId, userId]
   );
 
   const lastThree = items.slice(-3);

@@ -4,10 +4,10 @@ import { requireAuth } from "@/lib/auth";
 import { json, handleError } from "@/lib/api";
 import { resolveRequirementSchema, editRequirementSchema } from "@/lib/schemas";
 import { notifyRole } from "@/lib/notifications";
-import { pendingCount, seniorPendingCount } from "@/lib/purchase";
+import { pendingCount, seniorPendingCount, loadPurchaseLimit } from "@/lib/purchase";
 import type { Issue, Requirement } from "@/lib/types";
 
-const ALLOWED_ROLES = ["maintenance", "admin"];
+const ALLOWED_ROLES = ["maintenance", "purchase", "admin"];
 
 /** PATCH /api/issues/[id]/requirements/[reqId] — resolve/un-resolve, or edit & resubmit a rejected approval request. */
 export async function PATCH(
@@ -33,7 +33,7 @@ export async function PATCH(
     const hasEdit = "item" in (raw as object) || "qty" in (raw as object);
     if (hasResolved === hasEdit) return json({ error: "Provide either resolved or item/qty, not both." }, 400);
 
-    const rawObj = raw as { resolved?: unknown; item?: unknown; qty?: unknown };
+    const rawObj = raw as { resolved?: unknown; item?: unknown; qty?: unknown; price?: unknown };
     const editInfo = hasEdit ? { item: String(rawObj.item ?? ""), qty: Number(rawObj.qty ?? 1) } : null;
 
     const db = adminDb();
@@ -41,6 +41,8 @@ export async function PATCH(
     const now = new Date().toISOString();
 
     let issueCollege: string | undefined;
+    let needsPrincipalApproval = false;
+    const updatedRequirementHolder: { current: Requirement | null } = { current: null };
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -57,10 +59,29 @@ export async function PATCH(
 
       if (hasResolved) {
         const body = resolveRequirementSchema.parse({ resolved: rawObj.resolved });
-        if (current.needsApproval) {
+        // Maintenance cannot toggle approval-flagged requirements; purchase can
+        if (current.needsApproval && user.role !== "purchase" && user.role !== "admin") {
           throw new Error("approval-locked");
         }
-        next = { ...current, resolved: body.resolved };
+        // If resolving and has price/qty, check if total exceeds limit or needsPrincipalApproval
+        if (body.resolved && current.price && current.qty) {
+          const total = Math.round((current.price || 0) * (current.qty || 1) * 100) / 100;
+          const limit = await loadPurchaseLimit(db);
+          if (total > limit || current.needsPrincipalApproval) {
+            // Route to Principal approval instead of resolving
+            needsPrincipalApproval = true;
+            next = {
+              ...current,
+              resolved: false,
+              approvalStatus: "pending",
+              needsPrincipalApproval: true,
+            };
+          } else {
+            next = { ...current, resolved: body.resolved };
+          }
+        } else {
+          next = { ...current, resolved: body.resolved };
+        }
       } else {
         const body = editRequirementSchema.parse(editInfo ?? {});
         if (current.approvalStatus === "approved") {
@@ -73,6 +94,7 @@ export async function PATCH(
             approvalStatus: "pending",
             resolved: false,
             seniorApprovalRequired: false,
+            needsPrincipalApproval: current.needsPrincipalApproval || false,
           };
           delete next.rejectReason;
           delete next.rejectedBy;
@@ -86,6 +108,7 @@ export async function PATCH(
       }
 
       requirements[idx] = next;
+      updatedRequirementHolder.current = next;
 
       await tx.update(ref, {
         requirements,
@@ -95,27 +118,39 @@ export async function PATCH(
       });
     });
 
-    if (hasEdit) {
+    // If resolved triggered Principal approval, notify
+    if (needsPrincipalApproval && updatedRequirementHolder.current) {
+      void notifyRole(
+        ["principal", "admin"],
+        {
+          type: "purchase",
+          title: "Principal approval needed for requirement",
+          body: `Requirement exceeds limit or flagged for approval: ${updatedRequirementHolder.current.item}.`,
+          link: `/issues/${id}`,
+        },
+        issueCollege
+      );
+    } else if (hasEdit && updatedRequirementHolder.current) {
       void notifyRole(
         ["purchase"],
         {
           type: "purchase",
           title: "Purchase approval requested again",
-          body: `Resubmitted for approval: ${editInfo?.item ?? "item"} ×${editInfo?.qty ?? "?"}.`,
+          body: `Resubmitted for approval: ${updatedRequirementHolder.current.item} ×${updatedRequirementHolder.current.qty ?? "?"}.`,
           link: `/issues/${id}`,
         },
         issueCollege
       );
     }
 
-    return json({ ok: true });
+    return json({ ok: true, needsPrincipalApproval });
   } catch (e) {
     if (e instanceof Error && e.message === "issue-missing") return json({ error: "Issue not found." }, 404);
     if (e instanceof Error && e.message === "issue-closed")
       return json({ error: "This issue is closed — requirements can no longer be modified." }, 400);
     if (e instanceof Error && e.message === "requirement-missing") return json({ error: "Requirement not found." }, 404);
     if (e instanceof Error && e.message === "approval-locked")
-      return json({ error: "Approval-flagged requirements are resolved by the purchase team only." }, 403);
+      return json({ error: "Only purchase team can resolve approval-flagged requirements." }, 403);
     if (e instanceof Error && e.message === "already-approved")
       return json({ error: "This requirement was already approved — it cannot be edited." }, 400);
     return handleError(e);

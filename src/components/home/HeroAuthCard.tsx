@@ -227,15 +227,15 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
               <form onSubmit={submitEmail} className="flex flex-col gap-3 max-md:gap-2">
                 <div>
                   <label className="label" htmlFor="hero-email">
-                    Email
+                    Email or Phone
                   </label>
                   <input
                     id="hero-email"
-                    type="email"
+                    type="text"
                     required
                     autoComplete="email"
                     className="input max-md:!py-1.5 max-md:!text-xs"
-                    placeholder="you@campus.edu"
+                    placeholder="Enter Email or Phone"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
@@ -355,15 +355,15 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
               <form onSubmit={submitReset} className="flex flex-col gap-3 max-md:gap-2">
                 <div>
                   <label className="label" htmlFor="reset-email">
-                    Email
+                    Email or Phone
                   </label>
                   <input
                     id="reset-email"
-                    type="email"
+                    type="text"
                     required
                     autoComplete="email"
                     className="input max-md:!py-1.5 max-md:!text-xs"
-                    placeholder="you@campus.edu"
+                    placeholder="Enter Email or Phone"
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                   />

@@ -117,6 +117,8 @@ export interface Requirement {
   seniorApprovalRequired?: boolean;
   submittedBy?: { uid: string; name: string };
   submittedAt?: string;
+  /** Set when the requirement is flagged for Principal approval (approval checkbox or exceeds limit). */
+  needsPrincipalApproval?: boolean;
   addedBy: { uid: string; name: string };
   at: string;
 }
@@ -199,7 +201,7 @@ export interface AISuggestion {
 }
 
 export interface Issue {
-  id?: string;
+  id: string;
   issueNo: string;
   trackingToken?: string;
   title: string;

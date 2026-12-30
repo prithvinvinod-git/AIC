@@ -51,7 +51,7 @@ async function buildContext(issueId: string): Promise<{ issue: Issue; events: un
     const db = adminDb();
     const snap = await db.doc(`issues/${issueId}`).get();
     if (!snap.exists) return null;
-    const issue = { id: issueId, ...(snap.data() as Issue) };
+    const issue = snap.data() as Issue;
     const timeline = await db
       .collection(`issues/${issueId}/timeline`)
       .orderBy("at", "asc")

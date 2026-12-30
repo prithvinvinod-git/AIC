@@ -21,7 +21,7 @@ export async function runAutoCloseJob(): Promise<number> {
   const candidates: { id: string; issue: Issue }[] = [];
 
   for (const doc of snap.docs) {
-    const issue = { id: doc.id, ...(doc.data() as Issue) };
+    const issue = doc.data() as Issue;
     // W-19: anchor strictly on the verification timestamp — falling back to
     // `updatedAt` could auto-close off the wrong clock. Docs missing
     // `verifiedAt` are skipped (they're either legacy or mid-transition).

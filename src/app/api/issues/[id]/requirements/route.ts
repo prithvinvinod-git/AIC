@@ -8,7 +8,7 @@ import { notifyRole } from "@/lib/notifications";
 import { pendingCount } from "@/lib/purchase";
 import type { Issue, Requirement } from "@/lib/types";
 
-const ALLOWED_ROLES = ["maintenance", "admin"];
+const ALLOWED_ROLES = ["maintenance", "purchase", "admin"];
 
 /** POST /api/issues/[id]/requirements — log a requirements entry. */
 export async function POST(
@@ -19,7 +19,7 @@ export async function POST(
     const { id } = await ctx.params;
     const user = await requireAuth(req);
     if (!ALLOWED_ROLES.includes(user.role)) {
-      return json({ error: "Only maintenance staff can log requirements." }, 403);
+      return json({ error: "Only maintenance staff and purchase team can log requirements." }, 403);
     }
     if (isRateLimited(`requirements:${user.uid}`, { limit: 40, windowMs: 60_000 })) {
       return NextResponse.json(
@@ -38,11 +38,16 @@ export async function POST(
     const requirement: Record<string, unknown> = {
       id: db.collection("ids").doc().id,
       ...body,
+      // If needsApproval is checked, mark for Principal approval (not purchase team)
       approvalStatus: body.needsApproval ? "pending" : undefined,
+      needsPrincipalApproval: body.needsApproval, // New flag for Principal approval routing
       addedBy: { uid: user.uid, name: user.name },
       at: now,
     };
-    if (!body.needsApproval) delete requirement.approvalStatus;
+    if (!body.needsApproval) {
+      delete requirement.approvalStatus;
+      delete requirement.needsPrincipalApproval;
+    }
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
@@ -53,18 +58,18 @@ export async function POST(
       const updated = [...(data.requirements || []), requirement as unknown as Requirement];
       await tx.update(ref, {
         requirements: updated,
-        // D-6: recompute from the array (no raw increment drift).
         pendingPurchaseCount: pendingCount(updated),
         updatedAt: now,
       });
     });
 
+    // If needs approval, notify Principal (not purchase team)
     if (body.needsApproval) {
       void notifyRole(
-        ["purchase"],
+        ["principal", "admin"],
         {
           type: "purchase",
-          title: "Purchase approval needed",
+          title: "Principal approval needed for requirement",
           body: `Approval requested for ${requirement.item} ×${requirement.qty}.`,
           link: `/issues/${id}`,
         },

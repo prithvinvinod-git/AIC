@@ -26,7 +26,7 @@ interface Props {
  * staff accounts get a slim banner instead (see StaffDataNotice).
  */
 export default function ProfileOnboarding({ inline, onDone }: Props = {}) {
-  const { claims, refreshClaims } = useAuth();
+  const { claims, user, refreshClaims } = useAuth();
   const pathname = usePathname();
 
   const [college, setCollege] = useState<College | "">(
@@ -53,8 +53,11 @@ export default function ProfileOnboarding({ inline, onDone }: Props = {}) {
     claims.role === "reporter" &&
     (!claims.college || !claims.department) &&
     !dismissed;
-  const showInline = inline && needsCompletion;
-  const showModal = !inline && needsCompletion && pathname !== "/new";
+  
+  // Don't show onboarding if email needs verification
+  const emailVerified = user?.emailVerified ?? false;
+  const showInline = inline && needsCompletion && emailVerified;
+  const showModal = !inline && needsCompletion && emailVerified && pathname !== "/new";
   const showDialog = showInline || showModal;
 
   useEffect(() => {
