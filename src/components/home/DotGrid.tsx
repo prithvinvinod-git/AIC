@@ -52,6 +52,7 @@ type DotGridProps = {
   returnDuration?: number;
   bulgeRadius?: number;
   bulgeStrength?: number;
+  hoverScale?: number; // NEW: scale factor for hover (1.0 = no change, e.g., 1.15 = 15% larger on hover)
   className?: string;
   style?: React.CSSProperties;
 };
@@ -71,6 +72,7 @@ const DotGrid = ({
   returnDuration = 1.5,
   bulgeRadius = 180,
   bulgeStrength = 2.5,
+  hoverScale = 1.0, // NEW: scale factor for hover (1.0 = no change, e.g., 1.15 = 15% larger on hover)
   className = "",
   style,
 }: DotGridProps) => {
@@ -89,6 +91,7 @@ const DotGrid = ({
   });
 
   const mobileRef = useRef(false);
+  const [hoveredDotIndex, setHoveredDotIndex] = useState<number | null>(null);
 
   const [darkMode, setDarkMode] = useState(() => {
     if (typeof document === "undefined") return false;
@@ -178,7 +181,8 @@ const DotGrid = ({
       const { x: px, y: py } = pointerRef.current;
       const isMobile = mobileRef.current;
 
-      for (const dot of dotsRef.current) {
+      for (let i = 0; i < dotsRef.current.length; i++) {
+        const dot = dotsRef.current[i];
         const ox = dot.cx + dot.xOffset;
         const oy = dot.cy + dot.yOffset;
         const dx = dot.cx - px;
@@ -187,6 +191,7 @@ const DotGrid = ({
 
         let fill = effectiveBaseColor;
         let bulgeT = 0;
+        let scale = 1;
         if (dsq <= proxSq) {
           const dist = Math.sqrt(dsq);
           const t = 1 - dist / proximity;
@@ -200,10 +205,17 @@ const DotGrid = ({
           bulgeT = 1 - dist / bulgeRadius;
         }
 
+        // Apply hover scale on desktop (non-mobile)
+        if (!isMobile && i === hoveredDotIndex && hoverScale > 1) {
+          scale = hoverScale;
+        }
+
         ctx.save();
         if (isMobile) ctx.globalAlpha = 0.85;
         ctx.translate(ox, oy);
-        if (isMobile && bulgeT > 0.01) {
+        if (scale !== 1) {
+          ctx.scale(scale, scale);
+        } else if (isMobile && bulgeT > 0.01) {
           const s = 1 + bulgeT * bulgeStrength;
           ctx.scale(s, s);
         }
@@ -320,6 +332,25 @@ const DotGrid = ({
       const rect = canvas.getBoundingClientRect();
       pr.x = e.clientX - rect.left;
       pr.y = e.clientY - rect.top;
+
+      // Track hovered dot on desktop only
+      if (!mobileRef.current && hoverScale && hoverScale > 1) {
+        let closestIdx = -1;
+        let closestDist = Infinity;
+        for (let i = 0; i < dotsRef.current.length; i++) {
+          const dist = Math.hypot(dotsRef.current[i].cx - pr.x, dotsRef.current[i].cy - pr.y);
+          if (dist < closestDist) {
+            closestDist = dist;
+            closestIdx = i;
+          }
+        }
+        // Only consider it "hovered" if reasonably close (within 1.5x dotSize)
+        if (closestIdx >= 0 && closestDist < dotSize * 1.5) {
+          setHoveredDotIndex(closestIdx);
+        } else {
+          setHoveredDotIndex(null);
+        }
+      }
 
       for (const dot of dotsRef.current) {
         const dist = Math.hypot(dot.cx - pr.x, dot.cy - pr.y);

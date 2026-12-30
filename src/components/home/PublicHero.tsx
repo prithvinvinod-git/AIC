@@ -18,6 +18,7 @@ export default function PublicHero() {
           shockStrength={4}
           resistance={800}
           returnDuration={1.4}
+          hoverScale={1.15}
         />
       </div>
       <div className="mx-auto grid w-full max-w-page items-center gap-10 lg:-mt-[200px] lg:grid-cols-[1.1fr_0.9fr]">
