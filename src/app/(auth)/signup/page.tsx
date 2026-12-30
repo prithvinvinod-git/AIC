@@ -17,6 +17,14 @@ import PasswordSetupModal from "@/components/auth/PasswordSetupModal";
 
 function friendlyAuthError(err: unknown): string {
   const msg = err instanceof Error ? err.message : "";
+  // Server-side provisioning failures arrive as ApiError with the server's
+  // own message (e.g. "Internal server error." when Admin SDK env is missing
+  // on Vercel) — show it instead of a generic failure so the cause is visible.
+  if (err instanceof Error && err.name === "ApiError") {
+    return msg.includes("Internal server error")
+      ? "Account created, but server setup failed. Please sign in — if this repeats, the server's Firebase Admin keys need checking in Vercel."
+      : msg;
+  }
   if (msg.includes("email-already-in-use")) return "An account with this email already exists.";
   if (msg.includes("invalid-email")) return "Please enter a valid email address.";
   if (msg.includes("weak-password")) return "Password is too weak. Use at least 6 characters.";
@@ -77,15 +85,22 @@ export default function SignupPage() {
           url: `${window.location.origin}/verify-email`,
           handleCodeInApp: true,
         });
-        await api("/api/auth/self-provision", {
-          method: "POST",
-          body: JSON.stringify({
-            name: fullName,
-            email: email.trim(),
-            college,
-            department,
-          }),
-        });
+        // fromQueue: signup provisioning must hit the server now. Through
+        // the offline queue a server rejection would be swallowed as a
+        // queued write and the user would land unprovisioned with no error.
+        await api(
+          "/api/auth/self-provision",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              name: fullName,
+              email: email.trim(),
+              college,
+              department,
+            }),
+          },
+          { fromQueue: true }
+        );
         // Force a token refresh so the freshly-minted requiresEmailVerification
         // claim is visible immediately — AppShell then sends the user to the
         // verify-email screen instead of letting them wander over 403s.
@@ -108,7 +123,8 @@ export default function SignupPage() {
     setBusy(true);
     try {
       const result = await loginWithGoogle();
-      await ensureReporterProvisioned();
+      // Background provisioning (see HeroAuthCard) — never block on it.
+      void ensureReporterProvisioned().catch(() => undefined);
       setLastAuthMethod("google");
 
       const user = getClientAuth().currentUser;
@@ -140,19 +156,28 @@ export default function SignupPage() {
       }
       const friendly = friendlyAuthError(err);
       if (friendly === "REDIRECT_INITIATED") {
-        // Installed-app flow: browser is leaving for Google — no error.
+        // Mobile / installed-app flow: browser is leaving for Google and
+        // returns to finish sign-in — no error to show.
         setBusy(false);
         return;
       }
       if (friendly === "POPUP_BLOCKED") {
-        setError(null);
-        setShowFullPageGoogle(true);
+        // Popup truly could not open. Retry once with the redirect flow,
+        // which needs no popup window; if that fails, show the button.
+        try {
+          await loginWithGoogleRedirect();
+        } catch {
+          setError(null);
+          setShowFullPageGoogle(true);
+        }
+        setBusy(false);
+        return;
       } else {
         setError(friendly);
       }
       setBusy(false);
     }
-  }, [loginWithGoogle, refreshClaims, router, email]);
+  }, [loginWithGoogle, loginWithGoogleRedirect, refreshClaims, router, email]);
 
   const handlePasswordSetupComplete = useCallback(async () => {
     setNeedsPassword(false);

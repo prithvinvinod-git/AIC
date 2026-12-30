@@ -12,6 +12,7 @@ import {
 import {
   GoogleAuthProvider,
   getRedirectResult,
+  browserPopupRedirectResolver,
   onAuthStateChanged,
   sendEmailVerification,
   signInWithEmailAndPassword,
@@ -139,14 +140,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setOfflineUser(u.uid);
         // Boot with the token the session restore already issued (no extra
         // network round trip) so `ready` flips and the shell paints fast...
-        void refreshClaims().then((c) => {
+        // `ready` must flip even if the token/claims read fails or stalls —
+        // otherwise the shell sits on "Checking session…" forever while the
+        // user is in fact signed in.
+        void (async () => {
+          let c: SessionClaims | null = null;
+          try {
+            c = await refreshClaims();
+          } catch {
+            c = null;
+          }
           const hasPwProvider = u.providerData.some((p) => p.providerId === "password");
-          setNeedsPasswordSetup(!hasPwProvider && !c.hasPassword);
+          setNeedsPasswordSetup(!hasPwProvider && !c?.hasPassword);
           setReady(true);
           // ...then reconcile claims that may have changed since that token was
           // minted (e.g. an admin reseated this role) without blocking paint.
           refreshClaims(true).catch(() => undefined);
-        });
+        })();
       } else {
         // Sign-out / switch: wipe the offline store so a different account
         // never sees the previous user's cached data or queued writes.
@@ -218,14 +228,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loginWithGoogle = useCallback(async (): Promise<SessionClaims> => {
-    // Installed app (Chrome PWA standalone / WebAPK): Chrome cannot open a
-    // small popup window there — signInWithPopup becomes a full-screen
-    // Custom Tab on accounts.google.com and the user feels "redirected
-    // away from the login UI". Use the redirect flow instead: it leaves
-    // to Google and returns into the installed app, where
-    // getRedirectResult (on mount, above) + onAuthStateChanged complete
-    // the sign-in and AppShell shows onboarding/password setup as needed.
-    if (isStandaloneApp()) {
+    // Mobile Chrome (regular tab or installed PWA): Android Chrome has no
+    // small popup window. window.open(…, 500×600) is promoted to a
+    // full-screen Custom Tab / new tab on accounts.google.com — the page
+    // never visibly navigates, so it reads as "redirected away". Firebase's
+    // own docs say the redirect method is preferred on mobile, and a
+    // redirect inside the installed app returns into the app itself.
+    // Desktop Chrome / Firefox / Safari tabs keep the small popup over
+    // this page (signInWithPopup opens a 500×600 window).
+    const isMobile = (() => {
+      try {
+        return (
+          window.matchMedia("(pointer: coarse)").matches ||
+          /Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent)
+        );
+      } catch {
+        return false;
+      }
+    })();
+    if (isStandaloneApp() || isMobile) {
       await signInWithRedirect(getClientAuth(), makeGoogleProvider());
       // Browser is navigating away — callers must not treat this as a
       // completed sign-in (same marker the login cards already handle).
@@ -233,11 +254,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         code: "auth/redirect-initiated",
       });
     }
-    // Normal browser tab: popup over THIS page. The page never navigates.
-    // If the popup genuinely cannot open (auth/popup-blocked, e.g. an
-    // in-app webview), the error surfaces honestly and the login cards
-    // offer the explicit full-page option — never an automatic redirect.
-    await signInWithPopup(getClientAuth(), makeGoogleProvider());
+    // Desktop tab: popup over THIS page. This call must stay synchronous
+    // in the click handler — any await before it spends the user gesture
+    // and Chrome blocks the popup. If the popup genuinely cannot open
+    // (auth/popup-blocked, e.g. an in-app webview), the error surfaces
+    // honestly and the login cards offer the explicit full-page option —
+    // never an automatic redirect.
+    await signInWithPopup(
+      getClientAuth(),
+      makeGoogleProvider(),
+      browserPopupRedirectResolver
+    );
     return refreshClaims();
   }, [makeGoogleProvider, refreshClaims]);
 

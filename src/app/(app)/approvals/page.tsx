@@ -38,7 +38,12 @@ export default function ApprovalsPage() {
 
   const effectiveRole = (claims.portal ?? claims.role) as Role;
   const approvableEscalated = (escalated ?? []).filter((i) =>
-    canApproveEscalation(effectiveRole, i.priority)
+    canApproveEscalation(effectiveRole, i.priority, {
+      safetyHazard: Boolean(
+        i.escalation?.safetyHazard ||
+          i.aiSuggestion?.safetyFlags?.some(Boolean)
+      ),
+    })
   );
 
   const refreshAll = () => {

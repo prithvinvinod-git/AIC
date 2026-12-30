@@ -14,9 +14,12 @@ import { AISuggestionCard } from "@/components/issues/AISuggestionCard";
 import { CloseIssueModal } from "@/components/issues/CloseIssueModal";
 import { CommentsSection } from "@/components/issues/CommentsSection";
 import { IssueActions, RequirementsPanel } from "@/components/issues/IssueActions";
+import { EscalationCard } from "@/components/issues/EscalationCard";
+import { canApproveEscalation } from "@/lib/escalationBand";
 import { CurrentHolderPill } from "@/components/issues/CurrentHolderPill";
 import { Timeline } from "@/components/issues/Timeline";
 import { deadlineLabel, formatDateTime, timeAgo } from "@/lib/format";
+import type { Role } from "@/lib/types";
 
 export default function IssueDetailPage() {
   const params = useParams<{ id: string }>();
@@ -57,6 +60,19 @@ export default function IssueDetailPage() {
     issue.sla?.resolutionDeadline && ["ASSIGNED", "ONGOING", "PENDING", "COMPLETED", "INSPECTED"].includes(issue.status)
       ? deadlineLabel(issue.sla.resolutionDeadline)
       : null;
+
+  // Band owner (P1 hazard -> Principal, P2 hazard -> HOD) deciding an
+  // ESCALATED issue from its detail page: show the same decision card as
+  // the Approvals panel so the action is reachable wherever they land.
+  const effectiveRole = (claims.portal ?? claims.role) as Role;
+  const isEscalationDecision =
+    issue.status === "ESCALATED" &&
+    canApproveEscalation(effectiveRole, issue.priority, {
+      safetyHazard: Boolean(
+        issue.escalation?.safetyHazard ||
+          issue.aiSuggestion?.safetyFlags?.some(Boolean)
+      ),
+    });
 
   return (
     <div className="flex flex-col gap-6">
@@ -176,6 +192,10 @@ export default function IssueDetailPage() {
           </div>
 
           <AISuggestionCard issue={issue} onTriaged={() => void reload()} />
+
+          {isEscalationDecision && (
+            <EscalationCard issue={issue} onAction={() => void reload()} />
+          )}
 
           <RequirementsPanel issue={issue} onChanged={() => void reload()} />
 

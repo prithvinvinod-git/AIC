@@ -175,8 +175,13 @@ const checkInspectSendBack = (issue: Issue, actor: Actor, input: TransitionInput
 
 /** Band-specific denial copy for ESCALATED approve/reject:
  *  P1 → Principal, P2 → HOD, P3–P5 → Dept Validator. */
-const bandError = (priority: number, verb: "approved" | "rejected"): string => {
-  const band = escalationBand(priority);
+const hasSafetyHazard = (issue: Issue): boolean =>
+  Array.isArray(issue.aiSuggestion?.safetyFlags) &&
+  issue.aiSuggestion!.safetyFlags!.some(Boolean);
+
+const bandError = (issue: Issue, verb: "approved" | "rejected"): string => {
+  const band = escalationBand(issue.priority, { safetyHazard: hasSafetyHazard(issue) });
+  const priority = issue.priority;
   if (band === "principal") return `Critical (P1) escalations are ${verb} by the Principal.`;
   if (band === "hod") return `High (P2) escalations are ${verb} by the HOD.`;
   if (band === "validator") return `P${priority} escalations are ${verb} by the Dept Validator.`;
@@ -235,8 +240,12 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
       to: "APPROVED",
       roles: ["principal", "hod", "validator", "admin"],
       check: (issue, actor, input) => {
-        if (!canApproveEscalation(actor.role, issue.priority))
-          return bandError(issue.priority, "approved");
+        if (
+          !canApproveEscalation(actor.role, issue.priority, {
+            safetyHazard: hasSafetyHazard(issue),
+          })
+        )
+          return bandError(issue, "approved");
         return !input.priority || (input.priority >= 1 && input.priority <= 5)
           ? null
           : "Severity revision must be between 1 and 5.";
@@ -246,8 +255,12 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
       to: "REJECTED",
       roles: ["principal", "hod", "validator", "admin"],
       check: (issue, actor, input) => {
-        if (!canApproveEscalation(actor.role, issue.priority))
-          return bandError(issue.priority, "rejected");
+        if (
+          !canApproveEscalation(actor.role, issue.priority, {
+            safetyHazard: hasSafetyHazard(issue),
+          })
+        )
+          return bandError(issue, "rejected");
         return input.rejectionReason && input.rejectionReason.trim().length >= 3
           ? null
           : "A rejection reason (min 3 chars) is required.";
@@ -429,7 +442,17 @@ function actorScopeError(issue: Issue, actor: Actor): string | null {
     issue.department &&
     actor.department !== issue.department
   ) {
-    return "This issue belongs to another department.";
+    // Exception: the severity band owns an ESCALATED issue across
+    // departments. A P2 hazard escalated to the HOD must be decidable by
+    // that HOD even when the issue was filed under another department;
+    // otherwise the issue is tagged for them but unreachable. College
+    // scope above still applies.
+    const isBandOwner =
+      issue.status === "ESCALATED" &&
+      canApproveEscalation(actor.role, issue.priority, {
+        safetyHazard: hasSafetyHazard(issue),
+      });
+    if (!isBandOwner) return "This issue belongs to another department.";
   }
   return null;
 }
@@ -709,7 +732,22 @@ export async function applyTransition(
         patches.escalation = {
           required: true,
           status: "pending",
+          ...(input.safetyEscalation ? { safetyHazard: true } : {}),
         };
+        if (input.safetyEscalation) {
+          // Persist the AI-suggested severity NOW: the band is derived from
+          // `priority`, so escalating at priority 0/reporter-default left
+          // the issue band-less ("both") — tagged HOD but filtered out of
+          // every band owner's panel. Hazard floor: never below P2.
+          const suggested = issue.aiSuggestion?.suggestedPriority;
+          const floor =
+            suggested && suggested >= 1 && suggested <= 5
+              ? Math.min(suggested, 2)
+              : 2;
+          patches.priority = floor;
+          patches.prioritySetBy = { uid: "ai-triage", name: "AI Triage" };
+          patches.prioritySetAt = nowIso();
+        }
         if (input.safetyEscalation) {
           steps.push(
             timelineEntry(
@@ -996,12 +1034,18 @@ export async function escalateForSafety(
   );
 
   const link = `/issues/${issueId}`;
+  // Notify ONLY the band owner: P1 hazard -> Principal, P2 hazard -> HOD
+  // (admin always copied). Broadcasting to both made the wrong panel feel
+  // responsible while the owner's queue stayed hidden.
+  const band = escalationBand(updated.priority, { safetyHazard: true });
+  const bandRoles: Role[] =
+    band === "principal" ? ["principal", "admin"] : ["hod", "admin"];
   await notifyRole(
-    ["hod", "principal", "admin"],
+    bandRoles,
     {
       type: "escalation",
       title: "Safety alert — immediate review",
-      body: `${updated.issueNo}: ${flags.slice(0, 3).join(", ")}. Auto-escalated — confirm severity and dispatch.`,
+      body: `${updated.issueNo}: ${flags.slice(0, 3).join(", ")}. Auto-escalated to ${band === "principal" ? "the Principal" : "the HOD"} — confirm severity and dispatch.`,
       link,
     },
     updated.college

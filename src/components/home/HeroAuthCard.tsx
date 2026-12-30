@@ -52,6 +52,7 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
   const [showGoogleGlow, setShowGoogleGlow] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [showFullPageGoogle, setShowFullPageGoogle] = useState(false);
+  const [googleRedirectNote, setGoogleRedirectNote] = useState(false);
 
   const [resetEmail, setResetEmail] = useState("");
   const [resetBusy, setResetBusy] = useState(false);
@@ -115,11 +116,15 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
   const submitGoogle = useCallback(async () => {
     setError(null);
     setShowFullPageGoogle(false);
+    setGoogleRedirectNote(false);
     setShowGoogleGlow(false);
     setBusy(true);
     try {
       const result = await loginWithGoogle();
-      await ensureReporterProvisioned();
+      // Provision in the background: the user is already signed in, so a
+      // slow/failing provisioning call must never block navigation home.
+      // AppShell/onboarding retries it, and the next sign-in re-runs it.
+      void ensureReporterProvisioned().catch(() => undefined);
       setLastAuthMethod("google");
 
       const user = getClientAuth().currentUser;
@@ -137,22 +142,29 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
     } catch (err) {
       const friendly = friendlyAuthError(err);
       if (friendly === "REDIRECT_INITIATED") {
-        // Installed-app flow: browser is leaving for Google and will return
-        // into the app — no error to show.
+        // Mobile / installed-app flow: the browser is leaving for Google
+        // and returns into the app (or this tab) to finish. Show a note so
+        // the full-page jump doesn't read as a lost redirect.
+        setGoogleRedirectNote(true);
         return;
       }
       if (friendly === "POPUP_BLOCKED") {
-        // Popup truly could not open (e.g. inside an in-app webview). Stay on
-        // this page — offer the full-page sign-in as an explicit choice.
-        setError(null);
-        setShowFullPageGoogle(true);
+        // Popup truly could not open (in-app webview, strict blocker).
+        // Retry once with the redirect flow, which needs no popup window.
+        try {
+          await loginWithGoogleRedirect();
+          setGoogleRedirectNote(true);
+        } catch {
+          setError(null);
+          setShowFullPageGoogle(true);
+        }
       } else {
         setError(friendly);
       }
     } finally {
       setBusy(false);
     }
-  }, [loginWithGoogle, refreshClaims, onSuccess]);
+  }, [loginWithGoogle, loginWithGoogleRedirect, refreshClaims, onSuccess]);
 
   const handlePasswordSetupComplete = useCallback(async () => {
     setNeedsPassword(false);
@@ -285,6 +297,12 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
               </button>
               <LastUsedBadge method="google" />
             </div>
+
+            {googleRedirectNote && (
+              <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+                Taking you to Google to sign in — you&apos;ll come straight back here.
+              </p>
+            )}
 
             {showFullPageGoogle && (
               <div className="mt-3 rounded-lg bg-warning-soft px-3 py-2.5 text-sm text-warning">
