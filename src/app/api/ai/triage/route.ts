@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { json, handleError } from "@/lib/api";
 import { isRateLimited } from "@/lib/rateLimit";
 import { loadConfig } from "@/lib/issueMachine";
-import { triageFlow, writeTriage, applyTriagePriority, getActiveCategories } from "@/lib/ai";
+import { triageFlow, writeTriage, applyTriagePriority, getActiveCategoryInfo } from "@/lib/ai";
 
 /** POST /api/ai/triage — run triage for an issue (async-safe, one-shot). */
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -32,14 +32,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return json({ result: issue.aiSuggestion, cached: true });
     }
 
-    const categories = await getActiveCategories();
+    const categoryInfo = await getActiveCategoryInfo();
+    const categories = categoryInfo.map((c) => c.name);
     const config = await loadConfig(adminDb());
     const result = await triageFlow(
       {
+        title: issue.title || "",
         description: issue.description,
         imageUrl: issue.images?.[0]?.url,
         department: issue.department,
+        location: [issue.location?.building, issue.location?.floor ? `Floor ${issue.location.floor}` : "", issue.location?.name].filter(Boolean).join(", "),
+        reporterCategory: issue.routing?.categoryName,
+        reporterPriority: issue.priority,
         categories,
+        categoryDetails: categoryInfo.map(({ name, description }) => ({ name, description })),
       },
       { triageModel: config.ai?.triageModel, enabled: config.ai?.enabled }
     );

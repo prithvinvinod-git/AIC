@@ -296,7 +296,7 @@ body {
    mobile media queries, regardless of Tailwind's --spacing-* overrides. */
 .input.input-search {
   padding-left: 14px;
-  padding-right: 40px;
+  padding-right: 42px;
 }
 .input.input-search::-webkit-search-cancel-button,
 .input.input-search::-webkit-search-decoration {
@@ -305,16 +305,23 @@ body {
 }
 .search-input-icon {
   position: absolute;
-  right: 12px;
+  right: 11px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
   color: var(--color-slate);
+  width: 18px;
+  height: 18px;
 }
 @media (max-width: 767.98px) {
   .input.input-search {
     padding-left: 12px;
     padding-right: 38px;
+  }
+  .search-input-icon {
+    right: 12px;
+    width: 16px;
+    height: 16px;
   }
 }
 

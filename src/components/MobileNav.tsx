@@ -10,8 +10,8 @@ import { filterNavItems } from "@/lib/nav";
 /**
  * Floating mobile navigation. A round button pinned to the bottom-right of the
  * viewport (15px inset) opens a popup menu in the same style as the profile
- * pill dropdown. Shown only below the `lg` breakpoint, where the inline navbar
- * is hidden.
+ * pill dropdown. Shown only below the `lg` breakpoint (1024px), where the inline
+ * navbar is hidden. Tablets/iPad Pro (≥1024px) and desktop show the full nav bar.
  */
 export default function MobileNav() {
   const { claims } = useAuth();

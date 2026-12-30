@@ -96,7 +96,7 @@ export default function PasswordSetupModal({ open, onComplete, onClose }: Passwo
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-[16px] max-md:p-[12px]"
       role="dialog"
       aria-modal="true"
       aria-label="Set your password"
@@ -107,7 +107,7 @@ export default function PasswordSetupModal({ open, onComplete, onClose }: Passwo
         onClick={onClose && !busy ? onClose : undefined}
         aria-hidden
       />
-      <div className="animate-panel-in card relative max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto max-md:p-5">
+      <div className="animate-panel-in card relative max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto p-[24px] max-md:p-[20px]">
         {onClose && (
           <button
             type="button"
@@ -130,7 +130,7 @@ export default function PasswordSetupModal({ open, onComplete, onClose }: Passwo
           </p>
         </div>
 
-        <form onSubmit={(e) => void submit(e)} className="mt-5 flex flex-col gap-3">
+        <form onSubmit={(e) => void submit(e)} className="mt-[20px] flex flex-col gap-[14px]">
           <div>
             <label className="label" htmlFor="psw-setup">
               Password

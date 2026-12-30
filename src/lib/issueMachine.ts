@@ -2,7 +2,7 @@ import "server-only";
 
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { adminDb } from "./firebaseAdmin";
-import { DEFAULT_CONFIG, DEPARTMENT_SCOPED_ROLES } from "./constants";
+import { DEFAULT_CONFIG, DEPARTMENT_SCOPED_ROLES, PRIORITY_LABEL } from "./constants";
 import { canApproveEscalation, escalationBand, escalationReviewerLabel } from "./escalationBand";
 import { notify, notifyRole } from "./notifications";
 import { isHazardIssue } from "./hazard";
@@ -462,9 +462,10 @@ function timelineEntry(
   to: IssueStatus,
   actor: Actor,
   note: string | undefined,
-  isAuto: boolean
+  isAuto: boolean,
+  extra?: { priorityChange?: { from: number; to: number }; categoryChange?: { from: string; to: string } }
 ): TimelineEntry {
-  return {
+  const entry: TimelineEntry = {
     from,
     to,
     by: { uid: actor.uid, name: actor.name, role: actor.role },
@@ -472,6 +473,9 @@ function timelineEntry(
     at: nowIso(),
     isAuto,
   };
+  if (extra?.priorityChange) entry.priorityChange = extra.priorityChange;
+  if (extra?.categoryChange) entry.categoryChange = extra.categoryChange;
+  return entry;
 }
 
 /** Firestore rejects `undefined` values — drop them (recursively) from any
@@ -665,9 +669,35 @@ export async function applyTransition(
     switch (to) {
       case "VALIDATED": {
         const priority = input.priority!;
+        const oldPriority = issue.priority;
+        const oldCategoryId = issue.routing?.categoryId;
+        const oldCategoryName = issue.routing?.categoryName;
+
         patches.priority = priority;
         patches.prioritySetBy = { uid: actor.uid, name: actor.name };
         patches.prioritySetAt = nowIso();
+
+        // Category change handling
+        let categoryChanged = false;
+        if (input.categoryId) {
+          const newCategoryId = input.categoryId;
+          const newCategoryName = input.categoryName || "";
+          const newCategoryHeadUid = input.categoryHeadUid;
+          if (newCategoryId !== oldCategoryId) {
+            categoryChanged = true;
+            // Build routing with new category, clear team/staff when category changes
+            patches.routing = {
+              categoryId: newCategoryId,
+              categoryName: newCategoryName,
+              teamId: "",
+              staff: [],
+              maintenanceHeadUid: issue.routing?.maintenanceHeadUid || "",
+              categoryHeadUid: newCategoryHeadUid || issue.routing?.categoryHeadUid,
+              note: issue.routing?.note,
+            };
+          }
+        }
+
         // Every validated issue lands on its priority band owner for an
         // explicit approve/reject decision: P1 → Principal, P2 → HOD,
         // P3–P5 → Dept Validator. Approving then routes to the maintenance
@@ -682,7 +712,31 @@ export async function applyTransition(
                 ? "the Dept Validator"
                 : "leadership";
         finalStatus = "ESCALATED";
-        steps.push(timelineEntry(issue.status, "VALIDATED", actor, note, false));
+
+        // Build timeline note with priority/category changes
+        const changeParts: string[] = [];
+        if (oldPriority !== priority) {
+          changeParts.push(`Priority changed P${oldPriority} (${PRIORITY_LABEL[oldPriority as keyof typeof PRIORITY_LABEL] || "?"}) → P${priority} (${PRIORITY_LABEL[priority as keyof typeof PRIORITY_LABEL]})`);
+        }
+        if (categoryChanged) {
+          changeParts.push(`Category changed ${oldCategoryName || "—"} → ${input.categoryName || "—"}`);
+        }
+        let validationNote = changeParts.length > 0 ? changeParts.join(" · ") : `Validated at P${priority}`;
+        if (note) validationNote += ` — ${note}`;
+
+        steps.push(
+          timelineEntry(
+            issue.status,
+            "VALIDATED",
+            actor,
+            validationNote,
+            false,
+            {
+              priorityChange: oldPriority !== priority ? { from: oldPriority, to: priority } : undefined,
+              categoryChange: categoryChanged ? { from: oldCategoryName || "", to: input.categoryName || "" } : undefined,
+            }
+          )
+        );
         steps.push(
           timelineEntry(
             "VALIDATED",

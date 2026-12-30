@@ -75,9 +75,12 @@ export default function IssueHistoryPage() {
   const [open, setOpen] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [togglingTrackingId, setTogglingTrackingId] = useState<string | null>(null);
+  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const detailDialogRef = useRef<HTMLDivElement | null>(null);
 
   useFocusTrap(dialogRef, open);
+  useFocusTrap(detailDialogRef, !!selectedIssue);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query), 300);
@@ -270,7 +273,7 @@ export default function IssueHistoryPage() {
         </button>
       </div>
 
-      <div className="card custom-scroll h-[540px] overflow-auto max-md:h-[460px]">
+      <div className="card custom-scroll h-[540px] overflow-auto max-md:h-[460px] transition-all duration-200 hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] hover:rounded-xl">
         {issues.length === 0 ? (
           <EmptyState
             icon={<History className="h-8 w-8" aria-hidden />}
@@ -278,92 +281,110 @@ export default function IssueHistoryPage() {
             body="Try clearing the search or filters, or widening the date range."
           />
         ) : (
-          <table className="w-full min-w-[820px] text-left text-sm max-md:min-w-[640px] max-md:text-xs">
+          <table className="w-full min-w-[820px] text-left text-sm max-md:min-w-0 max-md:text-xs">
             <thead>
               <tr className="border-b border-silver text-xs uppercase tracking-wide text-slate">
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Issue</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Department</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Category</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Status</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Priority</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Board</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Tracking</th>
-                <th className="px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Reported</th>
+                <th className="w-[35%] px-4 py-3 max-md:w-[65%] max-md:px-3 max-md:py-2 font-medium">Issue</th>
+                <th className="w-[15%] px-4 py-3 max-md:w-[17.5%] max-md:px-3 max-md:py-2 font-medium">Department</th>
+                <th className="w-[15%] px-4 py-3 max-md:w-[17.5%] max-md:px-3 max-md:py-2 font-medium">Category</th>
+                <th className="w-[10%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Status</th>
+                <th className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Priority</th>
+                <th className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Board</th>
+                <th className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Tracking</th>
+                <th className="w-[9%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2 font-medium">Reported</th>
               </tr>
             </thead>
             <tbody>
               {issues.map((i) => (
-                <tr key={i.id} className={`border-b border-silver last:border-0 hover:bg-paper${isHazardIssue(i) ? " issue-tr-hazard" : ""}`}>
-                  <td className="max-w-[260px] px-4 py-3 max-md:px-3 max-md:py-2">
-                    <Link href={`/issues/${i.id}`} className="group block">
+                <tr
+                  key={i.id}
+                  className={`border-b border-silver last:border-0 hover:bg-silver/10 cursor-pointer max-md:hover:bg-silver/10${isHazardIssue(i) ? " issue-tr-hazard" : ""}`}
+                  onClick={() => setSelectedIssue(i)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedIssue(i); } }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`View details for ${i.issueNo}`}
+                >
+                  <td className="w-[35%] max-md:w-[65%] max-w-[260px] px-4 py-3 max-md:px-3 max-md:py-2">
+                    <Link href={`/issues/${i.id}`} className="group block" onClick={(e) => e.stopPropagation()}>
                       <span className="text-xs text-slate">{i.issueNo}</span>
                       <span className="block truncate font-medium text-ink group-hover:text-primary">
                         {i.title}
                       </span>
                     </Link>
                   </td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2 text-graphite">{i.department}</td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2 text-slate">{i.routing?.categoryName || "—"}</td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2">
+                  <td className="w-[15%] max-md:w-[17.5%] px-4 py-3 max-md:px-3 max-md:py-2 text-graphite">{i.department}</td>
+                  <td className="w-[15%] max-md:w-[17.5%] px-4 py-3 max-md:px-3 max-md:py-2 text-slate">{i.routing?.categoryName || "—"}</td>
+                  <td className="w-[10%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2">
                     <StatusBadge status={i.status} />
                   </td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2">
+                  <td className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2">
                     <PriorityBadge priority={i.priority} />
                   </td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2">
+                  <td className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2">
                     {boardEligible(i) ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void toggleBoard(i)}
-                          disabled={togglingId === i.id}
-                          aria-label={
-                            i.boardHidden
-                              ? `Show ${i.issueNo} on the dashboard board`
-                              : `Hide ${i.issueNo} from the dashboard board`
-                          }
-                          aria-pressed={!!i.boardHidden}
-                          className="btn btn-ghost btn-sm"
-                        >
-                          {i.boardHidden ? (
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); void toggleBoard(i); }}
+                        disabled={togglingId === i.id}
+                        aria-label={
+                          i.boardHidden
+                            ? `Show ${i.issueNo} on the dashboard board`
+                            : `Hide ${i.issueNo} from the dashboard board`
+                        }
+                        aria-pressed={!!i.boardHidden}
+                        className={`btn btn-sm flex items-center gap-1.5 ${i.boardHidden ? "btn-danger" : "btn-primary"}`}
+                        style={i.boardHidden ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
+                      >
+                        {i.boardHidden ? (
+                          <>
                             <EyeOff className="h-3.5 w-3.5" aria-hidden />
-                          ) : (
+                            Hidden
+                          </>
+                        ) : (
+                          <>
                             <Eye className="h-3.5 w-3.5" aria-hidden />
-                          )}
-                        </button>
-                      </div>
+                            Visible
+                          </>
+                        )}
+                      </button>
                     ) : (
                       <span className="text-xs text-stone">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => void toggleTracking(i)}
-                        disabled={togglingTrackingId === i.id}
-                        aria-label={
-                          i.trackingRevoked
-                            ? `Restore the public tracking link for ${i.issueNo}`
-                            : `Revoke the public tracking link for ${i.issueNo}`
-                        }
-                        aria-pressed={!!i.trackingRevoked}
-                        title={
-                          i.trackingRevoked
-                            ? "Tracking link revoked — the public link returns 410 Gone"
-                            : "Public tracking link active — revoke to stop access"
-                        }
-                        className="btn btn-ghost btn-sm"
-                      >
-                        {i.trackingRevoked ? (
-                          <Link2Off className="h-3.5 w-3.5 text-danger" aria-hidden />
-                        ) : (
+                  <td className="w-[8%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2">
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); void toggleTracking(i); }}
+                      disabled={togglingTrackingId === i.id}
+                      aria-label={
+                        i.trackingRevoked
+                          ? `Restore the public tracking link for ${i.issueNo}`
+                          : `Revoke the public tracking link for ${i.issueNo}`
+                      }
+                      aria-pressed={!!i.trackingRevoked}
+                      title={
+                        i.trackingRevoked
+                          ? "Tracking link revoked — the public link returns 410 Gone"
+                          : "Public tracking link active — revoke to stop access"
+                      }
+                      className={`btn btn-sm flex items-center gap-1.5 ${i.trackingRevoked ? "btn-danger" : "btn-primary"}`}
+                      style={i.trackingRevoked ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
+                    >
+                      {i.trackingRevoked ? (
+                        <>
+                          <Link2Off className="h-3.5 w-3.5" aria-hidden />
+                          Revoked
+                        </>
+                      ) : (
+                        <>
                           <Link2 className="h-3.5 w-3.5" aria-hidden />
-                        )}
-                      </button>
-                    </div>
+                          Active
+                        </>
+                      )}
+                    </button>
                   </td>
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2">
+                  <td className="w-[9%] max-md:hidden px-4 py-3 max-md:px-3 max-md:py-2">
                     <span className="block text-graphite">{formatDate(i.createdAt)}</span>
                     <span className="block text-xs text-slate">{i.reporter?.name || "Unknown"}</span>
                   </td>
@@ -474,6 +495,110 @@ export default function IssueHistoryPage() {
               <button type="button" className="btn btn-primary" onClick={applyFilters}>
                 Apply filters
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Issue Detail Popup (Mobile) */}
+      {selectedIssue && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-3" role="dialog" aria-modal="true" aria-label={`Details for ${selectedIssue.issueNo}`} ref={detailDialogRef}>
+          <div className="animate-overlay-in absolute inset-0 bg-black/40 backdrop-blur-sm dark:bg-black/60" onClick={() => setSelectedIssue(null)} aria-hidden />
+          <div className="animate-panel-in card relative w-full max-w-md max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-silver px-5 py-4 max-md:px-4">
+              <div className="min-w-0">
+                <p className="text-xs font-medium uppercase tracking-wide text-slate">{selectedIssue.issueNo}</p>
+                <h2 className="mt-1 font-display text-lg max-md:text-base font-semibold leading-tight text-ink truncate">{selectedIssue.title}</h2>
+              </div>
+              <button type="button" onClick={() => setSelectedIssue(null)} className="btn btn-ghost btn-sm shrink-0" aria-label="Close">
+                <X className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </div>
+            <div className="px-5 py-4 max-md:px-4 space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-slate">Status</p>
+                  <p className="mt-0.5 font-medium text-graphite"><StatusBadge status={selectedIssue.status} /></p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-slate">Priority</p>
+                  <p className="mt-0.5 font-medium text-graphite"><PriorityBadge priority={selectedIssue.priority} /></p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs uppercase tracking-wide text-slate">Department</p>
+                  <p className="mt-0.5 font-medium text-graphite">{selectedIssue.department}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs uppercase tracking-wide text-slate">Category</p>
+                  <p className="mt-0.5 font-medium text-graphite">{selectedIssue.routing?.categoryName || "—"}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs uppercase tracking-wide text-slate">Reported</p>
+                  <p className="mt-0.5 font-medium text-graphite">{formatDate(selectedIssue.createdAt)}</p>
+                  <p className="text-xs text-slate">by {selectedIssue.reporter?.name || "Unknown"}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs uppercase tracking-wide text-slate">Board visibility</p>
+                  <button
+                    type="button"
+                    onClick={() => void toggleBoard(selectedIssue)}
+                    disabled={togglingId === selectedIssue.id}
+                    aria-label={
+                      selectedIssue.boardHidden
+                        ? `Show ${selectedIssue.issueNo} on the dashboard board`
+                        : `Hide ${selectedIssue.issueNo} from the dashboard board`
+                    }
+                    aria-pressed={!!selectedIssue.boardHidden}
+                    className={`btn btn-sm w-full flex items-center justify-center gap-2 ${selectedIssue.boardHidden ? "btn-danger" : "btn-primary"}`}
+                    style={selectedIssue.boardHidden ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
+                  >
+                    {selectedIssue.boardHidden ? (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" aria-hidden />
+                        Hidden from board
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="h-3.5 w-3.5" aria-hidden />
+                        Visible on board
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-xs uppercase tracking-wide text-slate">Tracking link</p>
+                  <button
+                    type="button"
+                    onClick={() => void toggleTracking(selectedIssue)}
+                    disabled={togglingTrackingId === selectedIssue.id}
+                    aria-label={
+                      selectedIssue.trackingRevoked
+                        ? `Restore the public tracking link for ${selectedIssue.issueNo}`
+                        : `Revoke the public tracking link for ${selectedIssue.issueNo}`
+                    }
+                    aria-pressed={!!selectedIssue.trackingRevoked}
+                    className={`btn btn-sm w-full flex items-center justify-center gap-2 ${selectedIssue.trackingRevoked ? "btn-danger" : "btn-primary"}`}
+                    style={selectedIssue.trackingRevoked ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
+                  >
+                    {selectedIssue.trackingRevoked ? (
+                      <>
+                        <Link2Off className="h-3.5 w-3.5" aria-hidden />
+                        Revoked
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="h-3.5 w-3.5" aria-hidden />
+                        Active
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              <div className="pt-3 border-t border-silver">
+                <Link href={`/issues/${selectedIssue.id}`} className="btn btn-primary w-full">
+                  Open full issue
+                </Link>
+              </div>
             </div>
           </div>
         </div>

@@ -235,8 +235,8 @@ export default function SettingsPage() {
         <dl className="mt-4 divide-y divide-silver">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-sm text-slate">{k}</dt>
-              <dd className="truncate text-sm font-medium text-graphite">{v}</dd>
+              <dt className="text-sm text-slate shrink-0">{k}</dt>
+              <dd className="truncate text-sm font-medium text-graphite text-right min-w-0">{v}</dd>
             </div>
           ))}
         </dl>
@@ -347,9 +347,9 @@ export default function SettingsPage() {
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper text-slate">
               {darkMode ? (
-                <Moon className="h-5 w-5 text-accent" aria-hidden />
+                <Moon className="h-[20px] w-[20px] text-accent" aria-hidden />
               ) : (
-                <Sun className="h-5 w-5" aria-hidden />
+                <Sun className="h-[20px] w-[20px]" aria-hidden />
               )}
             </span>
             <div className="min-w-0">

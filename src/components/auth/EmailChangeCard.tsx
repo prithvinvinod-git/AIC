@@ -113,7 +113,7 @@ export default function EmailChangeCard({ inModal = false, onDone, onRequestSetP
       )}
 
       {!hasPassword ? (
-        <div className={inModal ? "mt-4 flex flex-col gap-3" : "mt-4 flex flex-col gap-3"}>
+        <div className={inModal ? "mt-[16px] flex flex-col gap-[12px]" : "mt-[20px] flex flex-col gap-[14px]"}>
           <p className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
             <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <span>
@@ -130,7 +130,7 @@ export default function EmailChangeCard({ inModal = false, onDone, onRequestSetP
           )}
         </div>
       ) : sentTo ? (
-        <div className={`${inModal ? "mt-4" : "mt-4"} flex flex-col gap-3`}>
+        <div className={`${inModal ? "mt-[16px]" : "mt-[20px]"} flex flex-col gap-[12px]`}>
           <p className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
             Verification link sent to <span className="font-medium break-all">{sentTo}</span>. Your
             address changes as soon as you open it.
@@ -154,7 +154,7 @@ export default function EmailChangeCard({ inModal = false, onDone, onRequestSetP
           </div>
         </div>
       ) : (
-        <form onSubmit={(e) => void submit(e)} className={`${inModal ? "mt-3" : "mt-4"} flex flex-col gap-3`}>
+        <form onSubmit={(e) => void submit(e)} className={`${inModal ? "mt-[16px]" : "mt-[20px]"} flex flex-col gap-[12px]`}>
           <div>
             <label className="label" htmlFor="em-current">
               Current password

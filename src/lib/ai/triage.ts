@@ -4,7 +4,7 @@ import type { Part } from "genkit";
 import { adminDb } from "../firebaseAdmin";
 import { escalateForSafety } from "../issueMachine";
 import { notifyMany } from "../notifications";
-import { aiEnabled, getGenkit, triageModelChain } from "./genkit";
+import { aiEnabled, getGenkit, triageModelChain, normalizeModelRef } from "./genkit";
 import { detectHazardsInText, hazardLabels, sanitizeTriageHazards } from "./safetyHazards";
 
 export interface TriageResult {
@@ -149,11 +149,16 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function fallbackTriage(description: string, hasImage = false): TriageResult {
+interface FallbackOpts {
+  categories?: string[];
+  categoryDetails?: { name: string; description?: string }[];
+}
+
+export function fallbackTriage(description: string, hasImage = false, opts?: FallbackOpts): TriageResult {
   const spam = spamCheck(description);
   if (spam.isSpam) {
     return {
-      category: "General",
+      category: opts?.categories?.[0] || "General",
       suggestedPriority: 5,
       reasons: [...spam.reasons, "Rated P5 — possible spam, flag for review"],
       safetyFlags: [],
@@ -164,36 +169,64 @@ export function fallbackTriage(description: string, hasImage = false): TriageRes
   }
 
   const text = description.toLowerCase();
+  const allowed = opts?.categories?.length ? opts.categories : CATEGORIES;
 
-  let category = "General";
-  let priority = 3;
-  let bestCategoryPriority = Infinity;
-  const matched: string[] = [];
-
+  // Weighted scoring: count word-boundary hits per category, weight by specificity
+  const scores: Record<string, { score: number; hits: string[]; basePriority: number }> = {};
   for (const [cat, cfg] of Object.entries(KEYWORDS)) {
-    const hit = cfg.words.find((w) => new RegExp(`\\b${escapeRegExp(w)}\\b`).test(text));
-    if (!hit) continue;
-    matched.push(hit);
-    // Choose the most specific/urgent matching category: lower base priority
-    // wins, and a specific category always beats the generic General bucket.
-    if (
-      cfg.priority < bestCategoryPriority ||
-      (cfg.priority === bestCategoryPriority && cat !== "General" && category === "General")
-    ) {
-      bestCategoryPriority = cfg.priority;
-      category = cat;
-      priority = cfg.priority;
+    let score = 0;
+    const hits: string[] = [];
+    for (const w of cfg.words) {
+      const regex = new RegExp(`\\b${escapeRegExp(w)}\\b`);
+      const matches = text.match(regex);
+      if (matches) {
+        score += matches.length * (10 - cfg.words.indexOf(w)); // earlier words = more specific
+        hits.push(w);
+      }
     }
+    if (score > 0) scores[cat] = { score, hits, basePriority: cfg.priority };
+  }
+
+  // Pick category with highest score; tie-break by lower basePriority (more urgent), then non-General
+  let category = allowed[0] || "General";
+  let priority = 3;
+  let bestScore = -1;
+  let bestBasePriority = Infinity;
+  let matched: string[] = [];
+
+  for (const [cat, data] of Object.entries(scores)) {
+    // Map to allowed categories (case-insensitive)
+    const allowedMatch = allowed.find((a) => a.toLowerCase() === cat.toLowerCase());
+    const effectiveCat = allowedMatch || cat;
+    if (
+      data.score > bestScore ||
+      (data.score === bestScore && data.basePriority < bestBasePriority) ||
+      (data.score === bestScore && data.basePriority === bestBasePriority && effectiveCat !== "General" && category === "General")
+    ) {
+      bestScore = data.score;
+      bestBasePriority = data.basePriority;
+      category = effectiveCat;
+      priority = data.basePriority;
+      matched = data.hits;
+    }
+  }
+
+  // If no keyword match, use reporter's category if it's in allowed list
+  if (bestScore === -1 && opts?.categoryDetails) {
+    // No strong keyword signal — leave at default (first allowed category, P3)
+    priority = 3;
   }
 
   const kinds = detectHazardsInText(description);
   // Hazard-specific routing overrides for clear hazard types so the right
   // trade (Electrical / Plumbing) gets the ticket even with unusual wording.
   if (kinds.includes("electrical")) {
-    category = "Electrical";
+    const allowedMatch = allowed.find((a) => a.toLowerCase() === "electrical");
+    category = allowedMatch || "Electrical";
     priority = 3;
   } else if (kinds.includes("gas") || kinds.includes("flooding")) {
-    category = "Plumbing";
+    const allowedMatch = allowed.find((a) => a.toLowerCase() === "plumbing");
+    category = allowedMatch || "Plumbing";
     priority = 3;
   }
 
@@ -201,10 +234,14 @@ export function fallbackTriage(description: string, hasImage = false): TriageRes
   if (kinds.length) {
     priority = 1; // sanitizeTriageHazards below assigns exact P1/P2 per hazard kind
   } else {
-    if (/urgent|immediately|emergency|danger|critical|can't use|cannot use|completely/.test(text)) {
+    // More precise urgency detection — require scope/impact words, not just "urgent"
+    const hasStrongUrgency = /\b(urgent|immediately|emergency|danger|critical)\b/.test(text) &&
+      /\b(cannot use|can't use|completely down|blocked|evacuat|everyone|all floors|building|entire|whole)\b/.test(text);
+    if (hasStrongUrgency) {
       priority = Math.min(priority, 2);
     }
-    if (/minor|cosmetic|slight|small|little|aesthetic|stain/.test(text)) {
+    // Minor/cosmetic phrasing
+    if (/\b(minor|cosmetic|slight|small drip|tiny|aesthetic|surface stain|peeling paint)\b/.test(text)) {
       priority = Math.max(priority, 4);
     }
   }
@@ -244,6 +281,12 @@ export async function triageFlow(
     imageUrl?: string;
     department: string;
     categories?: string[];
+    // New richer context for better triage decisions
+    title?: string;
+    location?: string;
+    reporterCategory?: string;
+    reporterPriority?: number;
+    categoryDetails?: { name: string; description?: string }[];
   },
   opts?: { triageModel?: string; enabled?: boolean }
 ): Promise<TriageResult> {
@@ -266,17 +309,40 @@ export async function triageFlow(
     spamReasons: z.array(z.string()).optional().default([]),
   });
 
-  // Try a chain of providers/models so a single quota/RateLimit error (429) on
-  // one model doesn't silently drop us to the fallback classifier. The
-  // admin-configured `config.ai.triageModel` leads the chain when set (AI-4).
-  const configured = opts?.triageModel;
-  const models = configured ? [configured, ...triageModelChain()] : triageModelChain();
-  const promptParts: Part[] = [{ text: input.description }];
+  // Build structured context for the prompt
+  const contextParts: string[] = [];
+  if (input.title) contextParts.push(`TITLE: ${input.title}`);
+  contextParts.push(`REPORTER DESCRIPTION:\n${input.description || "(empty)"}`);
+  if (input.department) contextParts.push(`DEPARTMENT: ${input.department}`);
+  if (input.location) contextParts.push(`LOCATION: ${input.location}`);
+  if (input.reporterCategory) contextParts.push(`REPORTER'S INITIAL CATEGORY: ${input.reporterCategory} (may be wrong — verify independently)`);
+  if (input.reporterPriority) contextParts.push(`REPORTER'S INITIAL PRIORITY: P${input.reporterPriority}`);
+  if (input.categoryDetails?.length) {
+    const catLines = input.categoryDetails.map((c) => `- ${c.name}${c.description ? `: ${c.description}` : ""}`).join("\n");
+    contextParts.push(`ACTIVE CATEGORIES WITH DESCRIPTIONS:\n${catLines}`);
+  } else if (allowed.length) {
+    contextParts.push(`ACTIVE CATEGORIES: ${allowed.join(", ")}`);
+  }
+
+  const promptParts: Part[] = [{ text: contextParts.join("\n\n") }];
   if (image) {
     promptParts.push({ media: { url: `data:${image.mimeType};base64,${image.data}` } });
   }
 
+  // Try a chain of providers/models so a single quota/RateLimit error (429) on
+  // one model doesn't silently drop us to the fallback classifier. The
+  // admin-configured `config.ai.triageModel` leads the chain when set (AI-4).
+  const configured = opts?.triageModel;
+  const models = [...new Set([
+    ...(configured ? [normalizeModelRef(configured)] : []),
+    ...triageModelChain(),
+  ])];
+
   for (const model of models) {
+    // Per-attempt timeout to prevent hanging on slow/unhealthy models
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const isGoogle = model.startsWith("googleai/");
     try {
       const res = await ai.generate({
         model,
@@ -298,59 +364,158 @@ Allowed hazards ONLY (use clear specific wording):
 
 NEVER put generic labels like "Injury risk", "Safety hazard", "Water damage risk", or "Slip risk" in safetyFlags — list the specific hazard from the 6 categories above, or leave safetyFlags=[] when none apply. When in doubt whether something is a minor maintenance fault vs a true danger, prefer routine maintenance (safetyFlags=[]) unless the danger is clear.
 
-Priority guidance:
-- 1 = critical life-safety emergency: fire, gas leak, electrical shock/live wiring/sparks hazard, or collapsing/falling ceiling (must match a safetyFlag).
-- 2 = urgent high-impact non-emergency or dangerous leak/sharp metal hazard (must match a safetyFlag for sharp-metal/flooding, otherwise non-hazard urgent repair).
-- 3 = standard maintenance repair: broken chair, wobbly desk, non-working light/fan/AC, plumbing fault without flooding, minor leak/drip (use 4 if explicitly minor).
-- 4 = minor / low-impact maintenance issue (minor drip, small crack, loose handle).
-- 5 = cosmetic or spam (peeling paint, aesthetic stain, spam).
-Never assign priority 1 to a broken chair, furniture fault, or minor leak; never assign priority 1 when safetyFlags is empty.
+CATEGORY SELECTION — category = the trade that fixes the ROOT CAUSE (independent of hazard severity):
+- Electrical: power, lights, sockets, wiring, AC units, fans, generators, breakers, fuses, inverters, cables. AC cooling issue → Electrical. AC water drip → Electrical (drain line), not Plumbing.
+- Plumbing: taps, toilets, flush valves, drains, sinks, pipes, cisterns, geysers, sewage, bathroom leaks. Tap/pipe leak → Plumbing. Burst pipe → Plumbing.
+- HouseKeeping: cleaning, garbage, waste, dust, cobwebs, spills, stains, pests, rodents, mosquitoes, litter, sweeping, swabbing. Garbage/pests/stains → HouseKeeping.
+- General: doors, windows, furniture (chairs, desks, benches), locks, paint, walls, ceilings, floors, tiles, stairs, railings, glass, signboards, clamps, fittings. Broken chair → General. Peeling paint → General.
+- IT: computers, laptops, internet, Wi-Fi, network, printers, projectors, displays, servers, passwords, software, mice, keyboards, email, login, screens, LAN, routers, ethernet, HDMI. Projector/HDMI/Wi-Fi → IT, not Electrical.
+
+HAZARD-TRADE OVERRIDES (when a clear hazard exists, the responsible trade gets the ticket):
+- Electrical hazard (sparks, exposed wires, water near panel) → Electrical category + electrical safetyFlag.
+- Gas leak → Plumbing category + gas safetyFlag.
+- Flooding/burst pipe → Plumbing category + flooding safetyFlag.
+- Falling ceiling → General category + structural safetyFlag.
+- Sharp metal → General category + sharpMetal safetyFlag.
+
+Priority rubric (aligned with PRIORITY_LABEL & SLA_DEFAULTS):
+P1 Critical = life-safety emergency (fire, gas, electrical shock/live wiring/sparks, collapsing ceiling) — MUST have matching safetyFlag.
+P2 High = urgent high-impact non-emergency OR dangerous leak/sharp metal hazard (has sharpMetal/flooding safetyFlag) OR essential shared service completely down with wide blast radius / egress blocked.
+P3 Medium = standard localized functional fault (default for ordinary broken fan/light/AC/projector/chair/tap leak without flooding).
+P4 Low = minor low-impact fault with workaround (small drip, loose handle, small crack).
+P5 Minor = cosmetic/aesthetic only (peeling paint, stain, surface scuff) OR spam (isSpam=true always P5, safetyFlags=[]).
+Never assign P1 to furniture, minor leak, or when safetyFlags is empty. Don't boost to P2 on bare word "urgent" alone — require scope impact or strong urgency with clear consequence.
+
+Few-shot examples:
+- "Sparks coming from socket in Room 301" → Electrical, P1, [electrical]
+- "Burst pipe flooding corridor near Lab 2" → Plumbing, P2, [flooding]
+- "Projector not turning on in Auditorium" → IT, P3, []
+- "Chair leg broken in Library" → General, P3, []
+- "Peeling paint on hallway wall" → General, P5, []
+- "Test test test" → General, P5, [], isSpam=true
 
 If no photo is provided, omit photoSummary and photoQuality. Return ONLY structured JSON.`,
         prompt: promptParts,
         output: { schema, format: "json" },
-        config: { temperature: 0.2, maxOutputTokens: 1024 },
+        config: {
+          temperature: 0.1,
+          maxOutputTokens: 2048,
+          ...(isGoogle ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        },
+        abortSignal: controller.signal,
       });
 
-      const out = res.output as TriageResult;
+      clearTimeout(timer);
+      const out = res.output as TriageResult | undefined;
+      if (!out || !out.category) {
+        console.warn(`triageFlow: empty output from ${model}, trying next`);
+        continue;
+      }
       const heur = spamCheck(input.description);
       const aiSpam = Boolean(out.isSpam);
       const spam = heur.isSpam || aiSpam;
       const spamReasons = [...heur.reasons, ...(out.spamReasons || [])];
 
-      if (out.category) {
-        const clean = sanitizeTriageHazards({
-          description: input.description,
-          suggestedPriority: out.suggestedPriority,
-          modelFlags: out.safetyFlags,
-          photoSummary: out.photoSummary,
-          photoQuality: out.photoQuality,
-          isSpam: spam,
-        });
-        const reasons = [...(out.reasons || [])];
-        if (!spam && (out.safetyFlags?.length || 0) > 0 && clean.safetyFlags.length === 0) {
-          reasons.push("Safety review: no immediate safety hazard confirmed — routed as routine maintenance");
-        }
-        if (clean.safetyFlags.length) {
-          reasons.push(`Safety hazard confirmed: ${clean.safetyFlags.join(", ")}`);
-        }
-        return {
-          ...out,
-          safetyFlags: clean.safetyFlags,
-          suggestedPriority: clean.suggestedPriority,
-          reasons,
-          isSpam: spam,
-          spamReasons,
-          modelUsed: model,
-        };
+      // Map AI category to allowed list (case-insensitive fallback)
+      let category = out.category;
+      if (!allowed.includes(category)) {
+        const match = allowed.find((a) => a.toLowerCase() === category.toLowerCase());
+        if (match) category = match;
+        else category = allowed[0];
       }
-      return fallbackTriage(input.description, Boolean(input.imageUrl));
+
+      const clean = sanitizeTriageHazards({
+        description: input.description,
+        suggestedPriority: out.suggestedPriority,
+        modelFlags: out.safetyFlags,
+        photoSummary: out.photoSummary,
+        photoQuality: out.photoQuality,
+        isSpam: spam,
+      });
+      const reasons = [...(out.reasons || [])];
+      if (!spam && (out.safetyFlags?.length || 0) > 0 && clean.safetyFlags.length === 0) {
+        reasons.push("Safety review: no immediate safety hazard confirmed — routed as routine maintenance");
+      }
+      if (clean.safetyFlags.length) {
+        reasons.push(`Safety hazard confirmed: ${clean.safetyFlags.join(", ")}`);
+      }
+      return {
+        ...out,
+        category,
+        safetyFlags: clean.safetyFlags,
+        suggestedPriority: clean.suggestedPriority,
+        reasons,
+        isSpam: spam,
+        spamReasons,
+        modelUsed: model,
+      };
     } catch (e) {
-      console.error(`triageFlow error on ${model}, trying next:`, e);
+      clearTimeout(timer);
+      const err = e as Error;
+      // Retry once without thinkingConfig if the error mentions thinking
+      if (isGoogle && err.message?.toLowerCase().includes("thinking")) {
+        try {
+          const retryController = new AbortController();
+          const retryTimer = setTimeout(() => retryController.abort(), 12000);
+          const res = await ai.generate({
+            model,
+            system: `You are a campus maintenance triage assistant. Map the issue to exactly ONE category from: ${allowed.join(", ")}. ...`,
+            prompt: promptParts,
+            output: { schema, format: "json" },
+            config: { temperature: 0.1, maxOutputTokens: 2048 },
+            abortSignal: retryController.signal,
+          });
+          clearTimeout(retryTimer);
+          const out = res.output as TriageResult | undefined;
+          if (out?.category) {
+            const heur = spamCheck(input.description);
+            const aiSpam = Boolean(out.isSpam);
+            const spam = heur.isSpam || aiSpam;
+            const spamReasons = [...heur.reasons, ...(out.spamReasons || [])];
+            let category = out.category;
+            if (!allowed.includes(category)) {
+              const match = allowed.find((a) => a.toLowerCase() === category.toLowerCase());
+              if (match) category = match;
+              else category = allowed[0];
+            }
+            const clean = sanitizeTriageHazards({
+              description: input.description,
+              suggestedPriority: out.suggestedPriority,
+              modelFlags: out.safetyFlags,
+              photoSummary: out.photoSummary,
+              photoQuality: out.photoQuality,
+              isSpam: spam,
+            });
+            const reasons = [...(out.reasons || [])];
+            if (!spam && (out.safetyFlags?.length || 0) > 0 && clean.safetyFlags.length === 0) {
+              reasons.push("Safety review: no immediate safety hazard confirmed — routed as routine maintenance");
+            }
+            if (clean.safetyFlags.length) {
+              reasons.push(`Safety hazard confirmed: ${clean.safetyFlags.join(", ")}`);
+            }
+            return {
+              ...out,
+              category,
+              safetyFlags: clean.safetyFlags,
+              suggestedPriority: clean.suggestedPriority,
+              reasons,
+              isSpam: spam,
+              spamReasons,
+              modelUsed: model,
+            };
+          }
+        } catch (retryErr) {
+          console.error(`triageFlow retry error on ${model}:`, retryErr);
+        }
+      }
+      console.error(`triageFlow error on ${model}, trying next:`, err);
     }
   }
   console.error("triageFlow: all models failed, falling back to classifier");
-  return fallbackTriage(input.description, Boolean(input.imageUrl));
+  return fallbackTriage(input.description, Boolean(input.imageUrl), {
+    categories: allowed,
+    categoryDetails: input.categoryDetails,
+  });
 }
 
 /** Persist a triage suggestion onto the issue (never touches status).

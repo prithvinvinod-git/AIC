@@ -12,6 +12,8 @@ import {
   CategoryHeadPickerFields,
   useCategoryHeadPicker,
 } from "@/components/issues/CategoryHeadPicker";
+import { PRIORITY_LABEL } from "@/lib/constants";
+import { useValidatorTriage } from "@/components/issues/useValidatorTriage";
 
 interface Props {
   issue: Issue;
@@ -170,13 +172,16 @@ export function IssueActions({ issue, onChanged }: Props) {
 }
 
 function ValidatorActions({ issue, onChanged }: { issue: Issue; onChanged: () => void }) {
-  const defaultPriority =
-    issue.priority >= 1 && issue.priority <= 5
-      ? String(issue.priority)
-      : issue.aiSuggestion?.suggestedPriority && issue.aiSuggestion.suggestedPriority >= 1 && issue.aiSuggestion.suggestedPriority <= 5
-        ? String(issue.aiSuggestion.suggestedPriority)
-        : "3";
-  const [priority, setPriority] = useState(defaultPriority);
+  const {
+    categories,
+    priority,
+    setPriority,
+    categoryId,
+    setCategoryId,
+    aiSuggestion,
+    loading: categoriesLoading,
+  } = useValidatorTriage(issue);
+
   const [rejectReason, setRejectReason] = useState("");
   const [busy, setBusy] = useState(false);
   const { showError, errorEl } = useActionError();
@@ -186,7 +191,10 @@ function ValidatorActions({ issue, onChanged }: { issue: Issue; onChanged: () =>
       setBusy(true);
       try {
         if (kind === "validate") {
-          await api(`/api/issues/${issue.id}/validate`, { method: "POST", body: JSON.stringify({ priority: Number(priority) }) });
+          await api(`/api/issues/${issue.id}/validate`, {
+            method: "POST",
+            body: JSON.stringify({ priority: Number(priority), categoryId: categoryId || undefined }),
+          });
         } else {
           await api(`/api/issues/${issue.id}/reject`, { method: "POST", body: JSON.stringify({ rejectionReason: rejectReason }) });
         }
@@ -197,7 +205,7 @@ function ValidatorActions({ issue, onChanged }: { issue: Issue; onChanged: () =>
         setBusy(false);
       }
     },
-    [issue.id, priority, rejectReason, onChanged, showError]
+    [issue.id, priority, categoryId, rejectReason, onChanged, showError]
   );
 
   return (
@@ -211,10 +219,25 @@ function ValidatorActions({ issue, onChanged }: { issue: Issue; onChanged: () =>
           <select id="prio" className="input" value={priority} onChange={(e) => setPriority(e.target.value)}>
             {[1, 2, 3, 4, 5].map((p) => (
               <option key={p} value={p}>
-                P{p}
+                P{p} ({PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL]})
               </option>
             ))}
           </select>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <label className="label mb-0 whitespace-nowrap" htmlFor="cat">
+            Category
+          </label>
+          <select id="cat" className="input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} disabled={categoriesLoading || categories.length === 0}>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          {aiSuggestion?.category && aiSuggestion.category !== issue.routing?.categoryName && (
+            <span className="text-xs text-accent ml-1">(AI: {aiSuggestion.category})</span>
+          )}
         </div>
         <button className="btn btn-primary" disabled={busy} onClick={() => void act("validate")}>
           {busy ? "Validating…" : "Validate & send for approval"}

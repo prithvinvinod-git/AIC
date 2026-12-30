@@ -45,7 +45,7 @@ export function Modal({ open, onClose, title, children, maxWidthClass = "max-w-m
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 max-md:p-3"
+      className="fixed inset-0 z-50 flex items-center justify-center p-[16px] max-md:p-[12px]"
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -57,13 +57,13 @@ export function Modal({ open, onClose, title, children, maxWidthClass = "max-w-m
         aria-hidden
       />
       <div className={`animate-panel-in card modal-panel relative ${maxWidthClass}`}>
-        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-silver px-5 py-4 max-md:px-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-silver px-[24px] py-[16px] max-md:px-[16px] max-md:py-[14px]">
           <h2 className="min-w-0 break-words font-display text-lg font-semibold text-ink">{title}</h2>
           <button type="button" onClick={onClose} className="btn btn-ghost btn-sm shrink-0" aria-label="Close">
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:px-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-[24px] py-[20px] max-md:px-[16px] max-md:py-[16px]">{children}</div>
       </div>
     </div>,
     document.body

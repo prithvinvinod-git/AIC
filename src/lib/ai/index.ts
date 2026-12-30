@@ -21,17 +21,21 @@ export { rootCauseFlow };
 export { predictiveMaintenanceFlow };
 export { slaExplainFlow, writeSlaExplanation };
 
-export async function getActiveCategories(): Promise<string[]> {
+export async function getActiveCategoryInfo(): Promise<{ id: string; name: string; description?: string; headUid?: string }[]> {
   try {
     const snap = await adminDb()
       .collection("categories")
       .where("isActive", "==", true)
       .get();
-    const names = snap.docs.map((d) => d.data().name as string).filter(Boolean);
-    return names.length ? names : ["Electrical", "Plumbing", "HouseKeeping", "General", "IT"];
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() })) as { id: string; name: string; description?: string; headUid?: string }[];
   } catch {
-    return ["Electrical", "Plumbing", "HouseKeeping", "General", "IT"];
+    return [];
   }
+}
+
+export async function getActiveCategories(): Promise<string[]> {
+  const info = await getActiveCategoryInfo();
+  return info.map((c) => c.name).filter(Boolean);
 }
 
 /**
@@ -54,15 +58,21 @@ export async function runAiOnCreate(issueId: string): Promise<void> {
     const threshold = config.ai?.threshold ?? 0.45;
 
     const imageUrl = issue.images?.[0]?.url;
-    const categories = await getActiveCategories();
+    const categoryInfo = await getActiveCategoryInfo();
+    const categories = categoryInfo.map((c) => c.name);
 
     if (!issue.aiSuggestion?.aiProcessed) {
       const triage = await triageFlow(
         {
+          title: issue.title || "",
           description: issue.description || "",
           imageUrl,
           department: issue.department || "",
+          location: [issue.location?.building, issue.location?.floor ? `Floor ${issue.location.floor}` : "", issue.location?.name].filter(Boolean).join(", "),
+          reporterCategory: issue.routing?.categoryName,
+          reporterPriority: issue.priority,
           categories,
+          categoryDetails: categoryInfo.map(({ name, description }) => ({ name, description })),
         },
         { triageModel: config.ai?.triageModel, enabled: config.ai?.enabled }
       );

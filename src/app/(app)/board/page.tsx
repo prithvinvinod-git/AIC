@@ -17,16 +17,21 @@ import { assertRouteAccess } from "@/lib/roleGuards";
 import { EscalationCard } from "@/components/issues/EscalationCard";
 import { canApproveEscalation } from "@/lib/escalationBand";
 import { isHazardIssue } from "@/lib/hazard";
+import { PRIORITY_LABEL } from "@/lib/constants";
+import { useValidatorTriage } from "@/components/issues/useValidatorTriage";
 import type { Issue } from "@/lib/types";
 
 function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () => void; onTriaged: () => void }) {
-  const defaultPriority =
-    issue.priority >= 1 && issue.priority <= 5
-      ? String(issue.priority)
-      : issue.aiSuggestion?.suggestedPriority && issue.aiSuggestion.suggestedPriority >= 1 && issue.aiSuggestion.suggestedPriority <= 5
-        ? String(issue.aiSuggestion.suggestedPriority)
-        : "3";
-  const [priority, setPriority] = useState(defaultPriority);
+  const {
+    categories,
+    priority,
+    setPriority,
+    categoryId,
+    setCategoryId,
+    aiSuggestion,
+    loading: categoriesLoading,
+  } = useValidatorTriage(issue);
+
   const [rejectReason, setRejectReason] = useState("");
   const [busy, setBusy] = useState<"validate" | "reject" | null>(null);
   const { showError, errorEl } = useActionError();
@@ -37,7 +42,7 @@ function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () 
       if (kind === "validate") {
         await api(`/api/issues/${issue.id}/validate`, {
           method: "POST",
-          body: JSON.stringify({ priority: Number(priority) }),
+          body: JSON.stringify({ priority: Number(priority), categoryId: categoryId || undefined }),
         });
       } else {
         await api(`/api/issues/${issue.id}/reject`, {
@@ -53,7 +58,7 @@ function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () 
   };
 
   return (
-    <div className="mt-3 flex flex-col gap-3 rounded-xl bg-paper p-4">
+    <div className="mt-3 flex flex-col gap-3 rounded-xl bg-paper p-[16px]">
       <AISuggestionCard issue={issue} onTriaged={onTriaged} />
       <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
         <div className="flex shrink-0 items-center gap-2">
@@ -68,10 +73,31 @@ function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () 
           >
             {[1, 2, 3, 4, 5].map((p) => (
               <option key={p} value={p}>
-                P{p}
+                P{p} ({PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL]})
               </option>
             ))}
           </select>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <label className="label mb-0 whitespace-nowrap" htmlFor={`c-${issue.id}`}>
+            Category
+          </label>
+          <select
+            id={`c-${issue.id}`}
+            className="input"
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+            disabled={categoriesLoading || categories.length === 0}
+          >
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          {aiSuggestion?.category && aiSuggestion.category !== issue.routing?.categoryName && (
+            <span className="text-xs text-accent ml-1">(AI: {aiSuggestion.category})</span>
+          )}
         </div>
         <button
           className="btn btn-primary"

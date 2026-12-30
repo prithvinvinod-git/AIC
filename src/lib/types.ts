@@ -85,6 +85,8 @@ export interface TimelineEntry {
   note?: string;
   at: string;
   isAuto: boolean;
+  priorityChange?: { from: number; to: number };
+  categoryChange?: { from: string; to: string };
 }
 
 export interface Comment {

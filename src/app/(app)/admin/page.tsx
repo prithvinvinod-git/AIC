@@ -392,11 +392,11 @@ function UsersTab() {
             type="search"
             value={userQuery}
             onChange={(e) => setUserQuery(e.target.value)}
-            placeholder={isFaculty ? "Search faculties by name, email, dept…" : "Search users by name, email, dept…"}
+            placeholder="Search users"
             aria-label={isFaculty ? "Search faculties" : "Search regular users"}
             className="input input-search"
           />
-          <Search className="search-input-icon h-4 w-4" aria-hidden />
+          <Search className="search-input-icon" aria-hidden />
         </div>
         <button
           type="button"
@@ -436,18 +436,15 @@ function UsersTab() {
         </div>
       )}
 
-      <div
-        className="card flex flex-col overflow-hidden max-h-[480px] max-md:max-h-[70vh]"
-        style={{ padding: 0 }}
-      >
+      <div className="card flex flex-col overflow-hidden max-h-[480px] max-md:max-h-[70vh]">
         <table className="w-full table-fixed text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-slate">
-              <th className="w-[30%] max-md:w-[40%] border-b border-silver bg-white px-4 py-3 max-md:px-3 max-md:py-1.5">User</th>
-              <th className="w-[17%] max-md:w-[30%] border-b border-silver bg-white px-4 py-3 max-md:px-3 max-md:py-1.5">College</th>
-              <th className="w-[17%] max-md:w-[30%] border-b border-silver bg-white px-4 py-3 max-md:px-3 max-md:py-1.5">Dept / Category</th>
-              <th className="w-[14%] max-md:hidden border-b border-silver bg-white px-4 py-3 max-md:px-3 max-md:py-1.5">Role</th>
-              <th className="w-[22%] max-md:hidden border-b border-silver bg-white px-4 py-3 max-md:px-3 max-md:py-1.5 text-right">Actions</th>
+              <th className="w-[30%] max-md:w-[40%] border-b border-silver bg-white px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">User</th>
+              <th className="w-[17%] max-md:w-[30%] border-b border-silver bg-white px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">College</th>
+              <th className="w-[17%] max-md:w-[30%] border-b border-silver bg-white px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">Dept / Category</th>
+              <th className="w-[14%] max-md:hidden border-b border-silver bg-white px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">Role</th>
+              <th className="w-[22%] max-md:hidden border-b border-silver bg-white px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] text-right">Actions</th>
             </tr>
           </thead>
         </table>
@@ -462,18 +459,18 @@ function UsersTab() {
                     if (window.matchMedia("(max-width: 767.98px)").matches) setSelectedUser(u);
                   }}
                 >
-                  <td className="w-[30%] max-md:w-[40%] border-b border-silver px-4 py-3 max-md:px-3 max-md:py-1.5">
+                  <td className="w-[30%] max-md:w-[40%] border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] min-w-0">
                     <p className="truncate font-medium text-graphite max-md:text-[13px] max-md:leading-tight">{u.name}</p>
                     <p className="truncate text-xs font-medium text-accent max-md:text-[11px] max-md:leading-tight">{ROLE_LABEL[u.role]}</p>
                     <p className="truncate text-xs text-slate max-md:text-[11px] max-md:leading-tight">{u.email}</p>
                   </td>
-                  <td className="w-[17%] max-md:w-[30%] truncate border-b border-silver px-4 py-3 max-md:px-3 max-md:py-1.5 text-slate max-md:text-[11px]">{u.college || "—"}</td>
-                  <td className="w-[17%] max-md:w-[30%] border-b border-silver px-4 py-3 max-md:px-3 max-md:py-1.5 text-slate max-md:text-[11px]">{u.role === "principal" || u.role === "admin"
+                  <td className="w-[17%] max-md:w-[30%] truncate border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] text-slate max-md:text-[11px]">{u.college || "—"}</td>
+                  <td className="w-[17%] max-md:w-[30%] border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] text-slate max-md:text-[11px]">{u.role === "principal" || u.role === "admin"
                     ? "—"
                     : (CATEGORY_SCOPED_ROLES as Role[]).includes(u.role)
                       ? categoryName(u.categoryId)
                       : u.department || "—"}</td>
-                  <td className="w-[14%] max-md:hidden border-b border-silver px-4 py-3 max-md:px-3 max-md:py-1.5">
+                  <td className="w-[14%] max-md:hidden border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <select
                       className="input w-full py-1 text-xs max-md:py-0.5 max-md:text-[11px]"
                       value={u.role}
@@ -486,10 +483,11 @@ function UsersTab() {
                       ))}
                     </select>
                   </td>
-                  <td className="w-[22%] max-md:hidden border-b border-silver px-4 py-3 max-md:px-3 max-md:py-1.5">
+                  <td className="w-[22%] max-md:hidden border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <div className="flex items-center justify-end gap-2">
                       <button
-                        className={`btn btn-sm max-md:px-2 max-md:py-1 max-md:text-[11px] ${u.isActive ? "btn-ghost" : "btn-primary"}`}
+                        className={`btn btn-sm max-md:px-2 max-md:py-1 max-md:text-[11px] ${u.isActive ? "btn-ghost" : "btn-danger"}`}
+                        style={!u.isActive ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
                         onClick={() => void updateUser(u.uid || "", { isActive: !u.isActive })}
                       >
                         {u.isActive ? "Active" : "Disabled"}
@@ -508,7 +506,7 @@ function UsersTab() {
             </tbody>
           </table>
           {visible.length === 0 && (
-            <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-slate">
+            <div className="flex flex-col items-center gap-2 px-[16px] py-[24px] text-center text-sm text-slate">
               <p>
                 {q || activeFilterCount > 0
                   ? `No ${isFaculty ? "faculties" : "users"} match your search or filters.`
@@ -534,7 +532,7 @@ function UsersTab() {
       </div>
 
       <Modal open={selectedUser !== null} onClose={() => setSelectedUser(null)} title={selectedUser?.name || "User"}>
-        <div className="space-y-4">
+        <div className="space-y-[14px]">
           <div>
             <p className="break-all text-sm text-slate">{selectedUser?.email}</p>
             <p className="mt-1 text-xs text-slate">
@@ -635,7 +633,8 @@ function UsersTab() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className={`btn btn-sm flex-1 ${selectedUser?.isActive ? "btn-ghost" : "btn-primary"}`}
+              className={`btn btn-sm flex-1 ${selectedUser?.isActive ? "btn-ghost" : "btn-danger"}`}
+              style={selectedUser?.isActive === false ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
               onClick={() => selectedUser?.uid && void updateUser(selectedUser.uid, { isActive: !selectedUser.isActive })}
             >
               {selectedUser?.isActive ? "Disable account" : "Enable account"}
@@ -659,7 +658,7 @@ function UsersTab() {
           Delete <span className="font-semibold">{pendingDelete?.name}</span> ({pendingDelete?.email})? This
           removes their account and cannot be undone.
         </p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-[20px] flex justify-end gap-2">
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPendingDelete(null)} disabled={deleting}>
             Cancel
           </button>
@@ -679,7 +678,7 @@ function UsersTab() {
         onClose={() => setFilterOpen(false)}
         title={isFaculty ? "Filter faculties" : "Filter regular users"}
       >
-        <div className="space-y-3">
+        <div className="space-y-[12px]">
           <label className="block">
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">Status</span>
             <select
@@ -1053,15 +1052,15 @@ function TeamsTab() {
 
       <p className="text-xs text-slate">Click a team to edit its details, disable/enable it, or delete it.</p>
 
-      <div className="card overflow-x-auto" style={{ padding: 0 }}>
+      <div className="card overflow-x-auto transition-all duration-200 hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] hover:rounded-xl">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-silver text-left text-xs uppercase tracking-wide text-slate">
-              <th className="px-4 py-3 max-md:px-3 max-md:py-2.5">Team</th>
-              <th className="px-4 py-3 max-md:hidden">Category</th>
-              <th className="px-4 py-3 max-md:hidden">Members</th>
-              <th className="px-4 py-3 max-md:px-3">Status</th>
-              <th className="w-8 px-3 py-3 max-md:px-2" aria-label="Actions" />
+              <th className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">Team</th>
+              <th className="px-[12px] py-[10px] max-md:hidden">Category</th>
+              <th className="px-[12px] py-[10px] max-md:hidden">Members</th>
+              <th className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">Status</th>
+              <th className="w-[92px] px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -1073,7 +1072,7 @@ function TeamsTab() {
                   tabIndex={0}
                   role="button"
                   aria-label={`Manage team ${t.name}`}
-                  className="cursor-pointer border-b border-silver last:border-0 hover:bg-paper focus:bg-paper focus:outline-none"
+                  className="cursor-pointer border-b border-silver last:border-0 hover:bg-silver/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                   onClick={() => openTeam(t)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -1082,30 +1081,40 @@ function TeamsTab() {
                     }
                   }}
                 >
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2.5">
+                  <td className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <div className="font-medium text-graphite">{t.name}</div>
                     <div className="mt-0.5 text-xs text-slate md:hidden">
                       {categoryName(t.categoryId)} · {(t.members || []).length} staff
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-slate max-md:hidden">{categoryName(t.categoryId)}</td>
-                  <td className="px-4 py-3 text-slate max-md:hidden" title={memberNames(t.members || [])}>
+                  <td className="px-[12px] py-[10px] text-slate max-md:hidden">{categoryName(t.categoryId)}</td>
+                  <td className="px-[12px] py-[10px] text-slate max-md:hidden" title={memberNames(t.members || [])}>
                     {(t.members || []).length} staff
                   </td>
-                  <td className="px-4 py-3 max-md:px-3">
+                  <td className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <span className="tag" style={inactiveTagStyle(active)}>
                       {active ? "Active" : "Disabled"}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-right max-md:px-2">
-                    <ChevronRight className="ml-auto h-4 w-4 text-slate" aria-hidden />
+                  <td className="px-[12px] py-[10px] text-right max-md:px-[10px] max-md:py-[6px]">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm hidden md:inline-flex"
+                        onClick={(e) => { e.stopPropagation(); openTeam(t); }}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); } }}
+                      >
+                        Edit
+                      </button>
+                      <ChevronRight className="h-[16px] w-[16px] text-slate" aria-hidden />
+                    </div>
                   </td>
                 </tr>
               );
             })}
             {teams.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate">
+                <td colSpan={5} className="px-[16px] py-[24px] text-center text-sm text-slate">
                   No teams yet. Create one above.
                 </td>
               </tr>
@@ -1116,7 +1125,7 @@ function TeamsTab() {
 
       <Modal open={selectedTeam !== null} onClose={closeTeam} title={selectedTeam?.name || "Team"} maxWidthClass="max-w-lg">
         {selectedTeam && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-[14px]">
             <div>
               <label className="label" htmlFor="team-edit-name">Team name</label>
               <input
@@ -1469,16 +1478,16 @@ function CategoriesTab() {
 
       <p className="text-xs text-slate">Click a category to edit its SLA, head and description, disable/enable it, or delete it.</p>
 
-      <div className="card overflow-x-auto" style={{ padding: 0 }}>
+      <div className="card overflow-x-auto transition-all duration-200 hover:shadow-[0_4px_12px_rgba(0,0,0,0.08)] hover:rounded-xl">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-silver text-left text-xs uppercase tracking-wide text-slate">
-              <th className="px-4 py-3 max-md:px-3 max-md:py-2.5">Name</th>
-              <th className="px-4 py-3 max-md:hidden">Category head</th>
-              <th className="px-4 py-3 max-md:hidden">Response SLA (h)</th>
-              <th className="px-4 py-3 max-md:hidden">Resolution SLA (h)</th>
-              <th className="px-4 py-3 max-md:px-3">Status</th>
-              <th className="w-8 px-3 py-3 max-md:px-2" aria-label="Actions" />
+              <th className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">Name</th>
+              <th className="px-[12px] py-[10px] max-md:hidden">Category head</th>
+              <th className="px-[12px] py-[10px] max-md:hidden">Response SLA (h)</th>
+              <th className="px-[12px] py-[10px] max-md:hidden">Resolution SLA (h)</th>
+              <th className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">Status</th>
+              <th className="w-[92px] px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -1490,7 +1499,7 @@ function CategoriesTab() {
                   tabIndex={0}
                   role="button"
                   aria-label={`Manage category ${c.name}`}
-                  className="cursor-pointer border-b border-silver last:border-0 hover:bg-paper focus:bg-paper focus:outline-none"
+                  className="cursor-pointer border-b border-silver last:border-0 hover:bg-silver/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
                   onClick={() => openCategory(c)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
@@ -1499,13 +1508,13 @@ function CategoriesTab() {
                     }
                   }}
                 >
-                  <td className="px-4 py-3 max-md:px-3 max-md:py-2.5">
+                  <td className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <div className="font-medium text-graphite">{c.name}</div>
                     <div className="mt-0.5 text-xs text-slate md:hidden">
                       Head: {headName(c.headUid)} · SLA {c.slaResponseHours}h / {c.slaResolutionHours}h
                     </div>
                   </td>
-                  <td className="px-4 py-3 max-md:hidden" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-[12px] py-[10px] max-md:hidden" onClick={(e) => e.stopPropagation()}>
                     <select
                       className="input w-auto py-1 text-xs"
                       style={{ padding: "4px 28px 4px 10px" }}
@@ -1527,22 +1536,32 @@ function CategoriesTab() {
                       ))}
                     </select>
                   </td>
-                  <td className="px-4 py-3 text-slate max-md:hidden">{c.slaResponseHours}</td>
-                  <td className="px-4 py-3 text-slate max-md:hidden">{c.slaResolutionHours}</td>
-                  <td className="px-4 py-3 max-md:px-3">
+                  <td className="px-[12px] py-[10px] text-slate max-md:hidden">{c.slaResponseHours}</td>
+                  <td className="px-[12px] py-[10px] text-slate max-md:hidden">{c.slaResolutionHours}</td>
+                  <td className="px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <span className="tag" style={inactiveTagStyle(active)}>
                       {active ? "Active" : "Disabled"}
                     </span>
                   </td>
-                  <td className="px-3 py-3 text-right max-md:px-2">
-                    <ChevronRight className="ml-auto h-4 w-4 text-slate" aria-hidden />
+                  <td className="px-[12px] py-[10px] text-right max-md:px-[10px] max-md:py-[6px]">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm hidden md:inline-flex"
+                        onClick={(e) => { e.stopPropagation(); openCategory(c); }}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); } }}
+                      >
+                        Edit
+                      </button>
+                      <ChevronRight className="h-[16px] w-[16px] text-slate" aria-hidden />
+                    </div>
                   </td>
                 </tr>
               );
             })}
             {categories.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate">
+                <td colSpan={6} className="px-[16px] py-[24px] text-center text-sm text-slate">
                   No categories yet. Add one above.
                 </td>
               </tr>
@@ -1558,7 +1577,7 @@ function CategoriesTab() {
         maxWidthClass="max-w-lg"
       >
         {selectedCategory && (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-[14px]">
             <div>
               <label className="label" htmlFor="cat-edit-name">Category name</label>
               <input

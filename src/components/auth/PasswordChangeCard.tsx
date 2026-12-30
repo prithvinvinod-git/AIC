@@ -111,7 +111,7 @@ export default function PasswordChangeCard({ inModal = false, onDone, onRequestS
       {inModal && <p className="text-sm text-slate">{subtitle}</p>}
 
       {hasPassword ? (
-        <form onSubmit={(e) => void submit(e)} className={`${inModal ? "mt-3" : "mt-4"} flex flex-col gap-3`}>
+        <form onSubmit={(e) => void submit(e)} className={`${inModal ? "mt-[16px]" : "mt-[20px]"} flex flex-col gap-[12px]`}>
           <div>
             <label className="label" htmlFor="pw-current">
               Current password
@@ -170,11 +170,11 @@ export default function PasswordChangeCard({ inModal = false, onDone, onRequestS
           </div>
         </form>
       ) : (
-        <div className={inModal ? "mt-4 flex justify-end" : ""}>
+        <div className={inModal ? "mt-[16px] flex justify-end" : ""}>
           <button
             type="button"
             onClick={() => (onRequestSetPassword ? onRequestSetPassword() : setSetupOpen(true))}
-            className={`btn ${inModal ? "btn-primary" : "btn-secondary btn-sm mt-4"}`}
+            className={`btn ${inModal ? "btn-primary" : "btn-secondary btn-sm mt-[16px]"}`}
           >
             <KeyRound className="h-3.5 w-3.5" aria-hidden />
             Set a password

@@ -57,6 +57,20 @@ export function Timeline({ timeline }: { timeline: TimelineEntry[] }) {
                 {t.by?.name} · {formatDateTime(t.at)}
               </p>
               {t.note && <p className="mt-1 text-sm text-slate max-md:text-xs">{t.note}</p>}
+              {(t.priorityChange || t.categoryChange) && (
+                <div className="mt-1.5 flex flex-wrap gap-[6px]">
+                  {t.priorityChange && (
+                    <span className="inline-flex items-center gap-1 rounded bg-accent-soft px-[8px] py-[3px] text-[11px] font-medium text-accent">
+                      Priority P{t.priorityChange.from} → P{t.priorityChange.to}
+                    </span>
+                  )}
+                  {t.categoryChange && (
+                    <span className="inline-flex items-center gap-1 rounded bg-warning-soft px-[8px] py-[3px] text-[11px] font-medium text-warning">
+                      Category {t.categoryChange.from || "—"} → {t.categoryChange.to || "—"}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </li>
         );

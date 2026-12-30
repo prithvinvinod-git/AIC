@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CircleCheckBig, Clock3, Download, MapPin, ShieldAlert } from "lucide-react";
+import { ArrowLeft, CircleCheckBig, Clock3, Download, MapPin, ShieldAlert, Copy, Check } from "lucide-react";
 import { downloadIssueReceipt } from "@/lib/receiptPdf";
 import { useIssue } from "@/hooks/useIssue";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -30,6 +30,29 @@ export default function IssueDetailPage() {
 
   const [closeOpen, setCloseOpen] = useState(false);
   const [receiptBusy, setReceiptBusy] = useState(false);
+  const [showDocId, setShowDocId] = useState(false);
+  const [idCopied, setIdCopied] = useState(false);
+
+  const canSeeDocId = claims?.role === "admin" || claims?.role === "principal";
+
+  const copyDocId = useCallback(async () => {
+    if (!issue || !issue.id) return;
+    try {
+      await navigator.clipboard.writeText(issue.id);
+      setIdCopied(true);
+      setTimeout(() => setIdCopied(false), 2000);
+    } catch {
+      // Fallback for non-secure contexts
+      const textarea = document.createElement("textarea");
+      textarea.value = issue.id;
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      setIdCopied(true);
+      setTimeout(() => setIdCopied(false), 2000);
+    }
+  }, [issue]);
 
   const downloadReceipt = useCallback(async () => {
     if (!issue || !timeline) return;
@@ -93,9 +116,35 @@ export default function IssueDetailPage() {
       ) : null}
 
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-slate">{issue.issueNo}</p>
-          <h1 className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink" title={`${issue.issueNo} · ${issue.title}`}>{issue.title}</h1>
+          {canSeeDocId ? (
+            <button
+              type="button"
+              className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink text-left hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 rounded"
+              onClick={() => setShowDocId((prev) => !prev)}
+              aria-expanded={showDocId}
+              aria-label={showDocId ? "Hide internal issue ID" : "Show internal issue ID"}
+            >
+              {issue.title}
+            </button>
+          ) : (
+            <h1 className="mt-1 font-display text-2xl max-md:text-xl font-semibold leading-tight text-ink" title={`${issue.issueNo} · ${issue.title}`}>{issue.title}</h1>
+          )}
+          {canSeeDocId && showDocId && (
+            <div className="mt-2 flex items-center gap-2 text-sm text-slate">
+              <span className="font-medium">Internal issue ID:</span>
+              <code className="font-mono select-all bg-silver/50 px-2 py-0.5 rounded text-xs">{issue.id}</code>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm p-1.5"
+                onClick={copyDocId}
+                aria-label={idCopied ? "Copied" : "Copy internal issue ID"}
+              >
+                {idCopied ? <Check className="h-[14px] w-[14px] text-success" /> : <Copy className="h-[14px] w-[14px] text-slate" />}
+              </button>
+            </div>
+          )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <StatusBadge status={issue.status} />
             <PriorityBadge priority={issue.priority} />
@@ -107,47 +156,58 @@ export default function IssueDetailPage() {
             <p className="mt-1.5 text-xs text-slate">Priority set by {issue.prioritySetBy.name}</p>
           )}
         </div>
-        {slaDeadline && (
-          <div
-            className={`kpi min-w-[160px] ${
-              slaDeadline.tone === "over"
-                ? "bg-danger-soft!"
-                : slaDeadline.tone === "warn"
-                  ? "bg-warning-soft!"
-                  : ""
-            }`}
-          >
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate">
-              <Clock3 className="h-3.5 w-3.5" aria-hidden /> Resolution SLA
-            </p>
-            <p
-              className={`mt-1.5 font-display text-lg max-md:text-base font-semibold ${
-                slaDeadline.tone === "over" ? "text-danger" : slaDeadline.tone === "warn" ? "text-warning" : "text-ink"
+        <div className="flex shrink-0 flex-wrap items-start justify-end gap-[10px] self-end sm:self-start">
+          {issue.status === "VERIFIED" && claims?.role === "reporter" && issue.reporter?.uid === user?.uid && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setCloseOpen(true)}
+            >
+              <CircleCheckBig className="h-3.5 w-3.5" aria-hidden /> Close issue
+            </button>
+          )}
+          {slaDeadline && (
+            <div
+              className={`kpi min-w-[160px] ${
+                slaDeadline.tone === "over"
+                  ? "bg-danger-soft!"
+                  : slaDeadline.tone === "warn"
+                    ? "bg-warning-soft!"
+                    : ""
               }`}
             >
-              {slaDeadline.text}
-            </p>
-          </div>
-        )}
-        {!slaDeadline && ["NEW", "VALIDATED", "ESCALATED", "APPROVED"].includes(issue.status) && (
-          <div className="kpi min-w-[160px]">
-            <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate">
-              <Clock3 className="h-3.5 w-3.5" aria-hidden /> Resolution SLA
-            </p>
-            <p className="mt-1.5 font-display text-sm font-medium text-slate">Starts once accepted</p>
-          </div>
-        )}
-        {issue.status === "CLOSED" && (
-          <button
-            type="button"
-            className="btn btn-primary w-fit mt-10"
-            disabled={receiptBusy}
-            onClick={() => void downloadReceipt()}
-          >
-            <Download className="h-3.5 w-3.5" aria-hidden />
-            {receiptBusy ? "Preparing receipt…" : "Download receipt"}
-          </button>
-        )}
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate">
+                <Clock3 className="h-3.5 w-3.5" aria-hidden /> Resolution SLA
+              </p>
+              <p
+                className={`mt-1.5 font-display text-lg max-md:text-base font-semibold ${
+                  slaDeadline.tone === "over" ? "text-danger" : slaDeadline.tone === "warn" ? "text-warning" : "text-ink"
+                }`}
+              >
+                {slaDeadline.text}
+              </p>
+            </div>
+          )}
+          {!slaDeadline && ["NEW", "VALIDATED", "ESCALATED", "APPROVED"].includes(issue.status) && (
+            <div className="kpi min-w-[160px]">
+              <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate">
+                <Clock3 className="h-3.5 w-3.5" aria-hidden /> Resolution SLA
+              </p>
+              <p className="mt-1.5 font-display text-sm font-medium text-slate">Starts once accepted</p>
+            </div>
+          )}
+          {issue.status === "CLOSED" && (
+            <button
+              type="button"
+              className="btn btn-primary w-fit"
+              disabled={receiptBusy}
+              onClick={() => void downloadReceipt()}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden />
+              {receiptBusy ? "Preparing receipt…" : "Download receipt"}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 md:gap-6 lg:grid-cols-3">
@@ -200,16 +260,6 @@ export default function IssueDetailPage() {
         </div>
 
         <div className="flex flex-col gap-4">
-          {issue.status === "VERIFIED" && claims?.role === "reporter" && issue.reporter?.uid === user?.uid && (
-            <button
-              type="button"
-              className="btn btn-primary lg:-mt-[40px]"
-              onClick={() => setCloseOpen(true)}
-            >
-              <CircleCheckBig className="h-3.5 w-3.5" aria-hidden /> Close issue
-            </button>
-          )}
-
           <div className="card">
             <h2 className="font-display text-lg max-md:text-base font-semibold text-ink">Timeline</h2>
             <Timeline timeline={timeline ?? []} />
