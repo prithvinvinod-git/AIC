@@ -1,0 +1,244 @@
+# Servox Φ (servox-phi) — Presentation & Project Overview
+
+Plain-English notes to help you understand and explain the project before your presentation.
+Live website: https://servox-phi.vercel.app
+
+---
+
+## 1. What is Servox Φ? (The 30-second explanation)
+
+**One-line pitch you can say aloud:**
+> "Servox Φ is a campus maintenance complaint system for a multi-college campus. Anyone on campus can report a broken fan, leaking pipe, or faulty projector with a photo, and the app tracks it step by step — through checking, approval, assignment, repair, inspection, and final rating — with AI helping along the way, but humans always making the decisions."
+
+**The problem it solves:**
+- In most colleges, maintenance complaints go to a WhatsApp group, a phone call, or a paper register. Nobody knows who is handling them, how long they will take, or whether the repair was actually done well.
+- A big campus has **5 separate colleges** (Engineering, Dental, Pharmaceutical, Medical, Nursing), each with its own departments, buildings, and staff. One shared system needs to keep them organized without mixing up their complaints.
+
+**The golden rule of the whole project:**
+> **"AI suggests, the state machine decides."**
+> - AI gives suggestions (priority, category, safety warnings, similar old complaints, draft reports).
+> - AI **never** approves a job, moves a ticket forward, or closes it.
+> - Only people with the right role can move a ticket, and the app's built-in rules (the "state machine") block any step that is not allowed.
+
+---
+
+## 2. How the Campus Is Organized
+
+- **5 Colleges:** Engineering, Dental, Pharmaceutical, Medical, and Nursing.
+- **Departments:** Each college has its own real list of departments (for example, Engineering has Computer Science, Electronics & Communication, Electrical, Mechanical, Civil; Medical has Anatomy, Physiology, General Medicine, etc.).
+- **Buildings and Floors:** When reporting an issue, the user picks a building and floor from lists suited to their college (Engineering has labs, workshops, classrooms, auditorium, etc.).
+- **Categories:** Jobs are grouped by trade/type — for example Electrical, Plumbing, HouseKeeping, General, IT (admins can add or edit categories).
+- **Who sees what:** Staff only act on complaints from **their own college**. Validators and HODs also only act on complaints from **their own department**.
+
+---
+
+## 3. The 9 User Roles in Plain English
+
+| Role | Who they are in real life | What they do in the app |
+|---|---|---|
+| **Reporter** | Any student, teacher, or staff member | Reports a problem (with photos), follows its progress, comments, and gives a star rating at the end. New sign-ups always start as this role. |
+| **Dept Validator** | Department-level screener | Checks new complaints in their department. Decides if it is valid (and sets priority P1–P5) or rejects it (fake/duplicate/not our job). |
+| **HOD** | Head of a department | Approves or rejects **P2 (High)** priority escalations and re-checks the priority if needed. Also handles expensive material approvals above the purchase limit. |
+| **Principal** | Head of the campus / senior leadership | Approves or rejects **P1 (Critical)** priority escalations. Has high-level oversight and analytics. |
+| **Maintenance Head** | Central maintenance dispatcher | Receives approved/routed jobs and forwards each one to the right work category (e.g., Electrical, Plumbing). |
+| **Category Head** | Leader of a specific trade (e.g., head electrician) | Picks a **team and workers** for jobs in their category. After the job is done, **inspects the work on-site** and either approves it or sends it back for rework. |
+| **Maintenance** | The technician / repair worker | Sees assigned jobs on **Jobs** page, reads the pre-job briefing (tools, safety, cause), marks work **In Progress**, pauses if blocked, and marks **Completed** with a work report. |
+| **Purchase Team** | Stores / procurement officer | Reviews material items flagged for purchase. Approves them with a unit price (if within the price limit) or rejects them with a reason. |
+| **Admin** | System administrator | Full control: manages users, roles, colleges, categories, teams, SLA times, purchase limits, and AI settings. Can override almost any step. Can also use a "Principal portal" view. |
+
+---
+
+## 4. The Life of a Complaint (Step by Step)
+
+### A simple example to tell in your presentation
+Imagine a ceiling fan sparks in a classroom in Engineering College:
+1. **Reporter submits it** on `/new` with a photo and location. It starts as **NEW**.
+   - Behind the scenes, AI immediately looks at the description and photo, suggests a category and priority, and checks if an identical fan complaint is already open nearby.
+2. **Validator checks it** on the Board page (`/board`). They confirm it is real and set priority.
+   - **If P3–P5 (Medium/Low/Minor):** It automatically skips straight to **ROUTED** (sent to the Maintenance Head).
+   - **If P1–P2 (Critical/High):** It automatically becomes **ESCALATED** so leadership approves it first.
+   - **If fake/duplicate:** It becomes **REJECTED** with a reason (final stop).
+3. **If escalated, leadership approves it:**
+   - **P1 → Principal** approves it. **P2 → HOD** approves it.
+   - They can adjust the priority. Once approved, it goes straight to **ROUTED** (to the Maintenance Head). They can also reject it with a reason.
+4. **Maintenance Head routes it:** Picks the right work category and forwards it → **PENDING_ASSIGN** ("To assign").
+5. **Category Head assigns the team:** Chooses the team/workers in their category → **ASSIGNED**.
+   - This is the moment the **SLA countdown clock starts**.
+6. **Technician does the work:** Starts the job → **ONGOING** ("In progress").
+   - Blocked (no spare part / no access to room)? They can pause it to **PENDING** with a reason, which pauses the SLA clock.
+7. **Technician finishes:** Writes a work report → **COMPLETED**.
+   - **Important rule:** They **cannot** mark it Completed if there are material items still waiting for purchase approval!
+8. **Category Head inspects on-site:** Checks the repair physically.
+   - Good → **INSPECTED** and **VERIFIED** happen automatically in the same step.
+   - Bad → **Sends it back** to **ONGOING** with a note so the technician fixes it properly.
+9. **Reporter rates and closes:** The original reporter gives a **0.5 to 5 star rating** → **CLOSED** (final stop).
+   - If the reporter forgets, the system **automatically closes** it after a grace period (default **24 hours**) after verification.
+10. **Receipt:** A branded PDF receipt with the full timeline is generated for the closed complaint.
+
+### All 14 Statuses at a Glance
+
+| Status | Shown in app as | What it means in plain English |
+|---|---|---|
+| `NEW` | New | Just reported, waiting for the validator to check it. |
+| `VALIDATED` | Validated | Checked and approved by validator (quick step before auto-routing or auto-escalation). |
+| `ESCALATED` | Escalated | Serious issue (P1/P2) or safety hazard waiting for leadership approval. |
+| `APPROVED` | Approved | Leadership approved it; immediately routed onward in the normal flow. |
+| `ROUTED` | With head | Sitting with the Maintenance Head to pick a work category. |
+| `PENDING_ASSIGN` | To assign | Sitting with the Category Head to pick a team and workers. |
+| `ASSIGNED` | Assigned | Team assigned; SLA clock starts. Waiting for technician to start. |
+| `ONGOING` | In progress | Technician is actively working on it. |
+| `COMPLETED` | Completed | Technician finished and wrote a report; waiting for inspection. |
+| `INSPECTED` | Inspected | Category head inspected it (moves straight to Verified automatically). |
+| `VERIFIED` | Verified | Work passed inspection; waiting for reporter's star rating. |
+| `CLOSED` | Closed | Finished and closed (by rating or auto-close). **Final.** |
+| `REJECTED` | Rejected | Rejected as invalid/duplicate at screening or escalation. **Final.** |
+| `PENDING` | Pending | Temporarily paused because of a blocker (parts, access, etc.). Clock paused. |
+
+*Shortcut note: Admins (and validators in legacy flows) can also directly assign certain tickets (`VALIDATED`/`APPROVED` → `ASSIGNED`) without going through every middle step, and can unassign/reassign when needed. Everything still goes through the same checked rules.*
+
+---
+
+## 5. Who Approves What (Good to Remember!)
+
+- **Critical/High issue approvals (Escalations):**
+  - **P1 (Critical)** → **Principal** approves (Admin can also override).
+  - **P2 (High)** → **HOD** approves (Admin can also override).
+  - P3–P5 don't need leadership approval — they go straight to the Maintenance Head after validation.
+- **Material / purchase approvals (spending money):**
+  - Purchase Team sets a unit price and approves directly **up to the purchase limit** (default **₹5,000**, editable by Admin).
+  - **Above the limit**, it automatically goes to a **senior approval queue** for **HOD, Principal, or Admin** (who use senior-approve or senior-reject).
+  - Every approved purchase is saved as a permanent expense record (item, quantity, unit price, total, category, college, who approved it).
+- **Why two different flows?** One is *"is this problem serious enough for senior leadership to prioritize?"* (escalation bands). The other is *"can we spend this much money on parts?"* (purchase limit).
+
+---
+
+## 6. Priorities & SLA Deadlines
+
+There are **5 priority levels** (P1 to P5). Deadlines are stored as targets and can be changed by Admin:
+
+| Priority | Label | Target response time | Target resolution (fix) time | Who approves if escalated |
+|---|---|---|---|---|
+| **P1** | Critical | 1 hour | 24 hours | Principal |
+| **P2** | High | 4 hours | 48 hours | HOD |
+| **P3** | Medium | 12 hours | 72 hours (3 days) | (No escalation — auto-routed) |
+| **P4** | Low | 24 hours | 168 hours (7 days) | (No escalation — auto-routed) |
+| **P5** | Minor | 48 hours | 336 hours (14 days) | (No escalation — auto-routed) |
+
+**How the SLA clock behaves:**
+- The clock starts when the job is **Assigned** to a team (`ASSIGNED`), so tickets do not breach deadlines while still waiting in approval queues.
+- While a ticket is **Pending** (blocked), the clock pauses. When it resumes, the resolution deadline is pushed back by exactly how long it was paused.
+- **Automatic background checks** run on schedules:
+  - Stale critical issues left sitting too long are auto-escalated.
+  - SLA breach scans run every 10 minutes, and reminder notifications go out before deadlines.
+  - Tickets verified more than the grace period ago (24h) auto-close daily.
+  - A weekly summary digest is posted every Monday morning.
+
+---
+
+## 7. What AI Does (and Does Not Do)
+
+Servox Φ uses **Genkit** to talk to **Google Gemini** models (and **Groq** fast models as a backup when configured). There are **9 AI capabilities**:
+
+1. **Auto-triage & photo analysis:** On new complaints, AI reads the text and looks at the uploaded photo to suggest a category and priority, and flags safety hazards (like exposed live wires) or spam.
+2. **Duplicate / similar-issue detection:** Compares words in the new complaint against recent open complaints at the **same location and college**, warning about likely duplicates so work isn't done twice.
+3. **Assignment suggestions:** Suggests which technician or team to send based on workload and job needs.
+4. **Material extraction & pre-job technician briefing:** Suggests a draft list of parts needed and gives the technician a briefing — probable cause, safety precautions, tools to carry, required skill, and estimated minutes.
+5. **Closure report draft:** Turns the technician's rough notes into a clean, professional resolution report draft.
+6. **Weekly insights:** Summarizes the week's maintenance performance and trends for leadership.
+7. **Root-cause analysis:** Helps explain *why* certain failures keep happening.
+8. **At-risk / predictive maintenance:** Spots locations or areas where breakdowns are likely or recurring.
+9. **SLA explanation:** Explains SLA performance/breaches in simple language.
+
+**What if AI is unavailable?**
+- Every AI feature has a **built-in keyword/rule fallback**. If API keys are missing or a model fails, the app still works and gives sensible suggestions — nothing breaks.
+- Admins have a **real AI on/off switch** and threshold setting in the Admin panel.
+- AI suggestions are saved separately (`aiSuggestion`) and **never change the ticket's status**.
+
+---
+
+## 8. Technology Stack in Plain English
+
+| Part | Technology used | What it does for us (say it like this) |
+|---|---|---|
+| Web framework | **Next.js 16** (App Router, Turbopack) + **React 19** | Builds both the pages users see and the backend API endpoints in one project. |
+| Language | **TypeScript** (strict mode) | Catches mistakes while coding before the app runs. |
+| Styling | **Tailwind CSS v4** + Fraunces/Inter fonts, warm terracotta theme | Gives the warm, clean, custom-designed look on mobile and desktop. |
+| Login & Accounts | **Firebase Authentication** | Handles secure sign-up, login (email/password and Google), password resets, and verified email changes. |
+| Database | **Cloud Firestore** (+ **Firebase Admin SDK** on the server) | Stores tickets, timelines, users, teams, purchases, and notifications in the cloud and updates screens live. |
+| AI Engine | **Genkit** with **Gemini** & **Groq** plugins | Runs all 9 AI helpers with automatic model fallbacks and keyword backups. |
+| Emails | **Nodemailer (Gmail SMTP)** + **Firebase Auth emails (custom SMTP supported)** | Sends operational alert emails (assignments, escalations, etc.) via Gmail, and identity emails (verify, reset password, email change) via Firebase's mail service. |
+| Push Notifications | **Firebase Cloud Messaging (FCM)** | Sends phone/browser push notifications even when the app is in the background. |
+| PDF Receipts | **pdfmake** (runs in the browser) | Creates official branded PDF closure receipts on the user's device without extra server cost. |
+| Charts | **Recharts** | Draws the analytics graphs. |
+| Input validation | **Zod** | Checks every piece of data sent to the server is valid before saving it. |
+| Hosting & Scheduled jobs | **Vercel** (app + daily cron jobs) + **Firebase Cloud Functions** (frequent scheduled checks) | Hosts the live website and runs automatic background jobs on a clock. |
+
+---
+
+## 9. Security & Trust — Explained Simply
+
+- **Every API checks who you are:** The browser sends a signed Firebase ID token; the server verifies it on every request and checks your role from secure custom claims. Deactivated users are blocked.
+- **Role & location checks:** Even if someone tries to manually call an API, they cannot approve a Principal-only job, inspect another category's work, or touch another college's ticket.
+- **All-or-nothing transactions + permanent timeline:** Status changes happen inside database transactions (either everything saves cleanly, or nothing does — no half-saved tickets). Every change writes an unchangeable timeline entry with who did it, when, and why.
+- **Tamper-proof email changes:** Changing your account email requires clicking a verification link at the **new** address first (`verifyBeforeUpdateEmail`), then syncing with the server using a verified token — nobody can silently type a new email into the database.
+- **Public tracking links are safe:** Each ticket can have a public tracking link with a long, unguessable token (no login needed). It is rate-limited, can be turned off or revoked by Admin/Principal, and expires 30 days after the ticket closes.
+- **Photo upload checks:** Images are compressed in the browser, checked by file type and for hidden scripts on upload, and verified when served.
+- **Strict Content Security Policy (CSP):** The app restricts which outside scripts, frames, and connections can load. This was hardened for security — and recently fixed specifically to allow the **Firebase Auth handler iframe** (`campus-maintenance-2820d.firebaseapp.com`) so Google sign-in works reliably on both popup and installed-app redirect flows, as well as allowing AdSense scripts.
+- **Rate limiting & error logging:** Sensitive endpoints (like tracking, user provisioning, and image serving) limit how fast they can be hit, and unexpected errors are logged to a database collection for monitoring.
+
+---
+
+## 10. Offline Mode & Progressive Web App (PWA)
+
+- **Installable:** Users can install Servox Φ like an app on desktop or mobile (`manifest.json`).
+- **Opens offline:** The service worker (`firebase-messaging-sw.js`) caches the app shell so the app opens even with no internet, and caches viewed images.
+- **Reads your recent data offline:** Data you already loaded is kept in an on-device database (**IndexedDB**), separate per user so switching accounts never mixes data.
+- **Queues actions done offline:** If you try to update or submit something while offline, it is **saved in an offline queue** and automatically sent to the server once the internet comes back — instead of showing a scary `TypeError: Failed to fetch`.
+
+---
+
+## 11. Screens to Show in a Demo
+
+- `/` — Landing page (with quick sign-in card, live feel, and links).
+- `/login`, `/signup`, `/reset-password`, `/verify-email`, `/confirm-email` — Authentication pages.
+- `/new` — Submit a complaint (photo, building/floor, description, AI duplicate hints).
+- `/dashboard` — Reporter's own complaints, statuses, and ratings.
+- `/track/[token]` — Public tracking page (open it in an incognito window to show guests can track without logging in).
+- `/board` — Validator's screening board (validate/reject, set priority).
+- `/approvals` & `/escalations` — HOD / Principal approval queues.
+- `/dispatch` — Maintenance Head & Category Head dispatch board.
+- `/jobs` — Technician's assigned jobs with briefing card and start/pause/complete buttons.
+- `/purchase` — Purchase Team queue, price approval, and senior approval flags.
+- `/issues/[id]` — Detailed ticket page: photos, timeline, comments, requirements, AI cards, action buttons for the current role.
+- `/analytics` — Charts for HOD, Principal, Validator, Admin.
+- `/issue-history` — Searchable history for Admin, Principal, Validator.
+- `/announcements` — Campus announcements (Admin, Principal, HOD).
+- `/admin` — Admin control center (users, roles, colleges, departments, categories, teams, SLA, purchase limit, AI settings).
+
+---
+
+## 12. Likely Presentation Questions & Simple Answers
+
+**Q: How is this different from just using a WhatsApp group or a spreadsheet?**
+A: WhatsApp has no ownership, no deadlines, and no audit trail. Here, every complaint has a unique ID, a fixed chain of responsible people at each step, automatic deadline tracking, inspection before closure, and a permanent timestamped history plus PDF receipt.
+
+**Q: Why not let AI automatically fix priorities and close tickets?**
+A: Because AI can be wrong or be tricked by a vague photo. Our rule is "AI suggests, the state machine decides." AI speeds up human work by pre-filling suggestions, but every official status change must pass fixed role rules and human confirmation.
+
+**Q: What happens if the AI API key expires or runs out of quota during a demo?**
+A: Nothing breaks. The app has a rule-based keyword fallback engine for triage, briefings, and duplicate detection, and you can even turn AI off completely from the Admin panel.
+
+**Q: What stops a technician from marking a job "Completed" without doing it?**
+A: Two things: first, they cannot complete it if parts they requested are still unapproved; second, a Category Head must physically inspect the work afterwards. If it's poor, they send it back to "In progress" with a reason. Only after inspection does the reporter get to rate and close it.
+
+**Q: What if a complaint is from Dental College — can an Engineering validator change it?**
+A: No. Staff are college-scoped, and validators/HODs are department-scoped too. The server blocks actions on tickets outside their college or department.
+
+**Q: What if a critical P1 ticket sits untouched because nobody logged in?**
+A: Scheduled jobs check for stale critical tickets and automatically escalate them, plus reminder notifications and push alerts go out before deadlines are breached.
+
+**Q: Can someone track a complaint without an account?**
+A: Yes, through a secure public tracking link with a random token. The owner or admin can turn it off or revoke it at any time, and it expires automatically 30 days after closure.
+
+**Q: Does offline mode write straight to the database from the browser?**
+A: No. Browser writes always go through our secure server API routes. When offline, the request is queued on the device and sent to those same secure server routes later.
