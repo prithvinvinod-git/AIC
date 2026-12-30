@@ -10,6 +10,11 @@ import { IssuePhotos } from "@/components/ui/IssuePhotos";
 import { Modal } from "@/components/ui/Modal";
 import { FeedbackStars } from "@/components/ui/FeedbackStars";
 import { useActionError } from "@/components/ui/Toast";
+import {
+  CategoryHeadPickerFields,
+  useCategoryHeadPicker,
+} from "@/components/issues/CategoryHeadPicker";
+import { isHazardIssue } from "@/lib/hazard";
 
 export function DispatchCard({
   issue,
@@ -26,8 +31,8 @@ export function DispatchCard({
   const canForward = isMaintHead && issue.status === "ROUTED";
   const canAssign = isCatHead && issue.status === "PENDING_ASSIGN";
 
-  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
-  const [categoryId, setCategoryId] = useState(issue.routing?.categoryId || "");
+  const forwardPicker = useCategoryHeadPicker(issue, canForward);
+  const { categoryId } = forwardPicker;
   const [note, setNote] = useState(issue.routing?.note || "");
   const [teams, setTeams] = useState<TeamWithMembers[]>([]);
   const [teamId, setTeamId] = useState("");
@@ -40,14 +45,6 @@ export function DispatchCard({
   const { showError, errorEl } = useActionError();
 
   useEffect(() => {
-    void api<{ categories: { id: string; name: string }[] }>("/api/categories")
-      .then((res) => {
-        setCategories(res.categories);
-        const aiMatch = res.categories.find((c) => c.name === issue.aiSuggestion?.category);
-        const preferred = aiMatch?.id || issue.routing?.categoryId || "";
-        if (preferred) setCategoryId(preferred);
-      })
-      .catch(() => undefined);
     void api<{ teams: TeamWithMembers[] }>("/api/teams")
       .then((res) => {
         const scoped = issue.routing?.categoryId
@@ -57,15 +54,19 @@ export function DispatchCard({
         if (scoped.length === 1) setTeamId(scoped[0].id);
       })
       .catch(() => undefined);
-  }, [issue.routing?.categoryId, issue.aiSuggestion?.category]);
+  }, [issue.routing?.categoryId]);
 
   const forward = useCallback(async () => {
-    if (!categoryId) return;
+    if (!categoryId && !forwardPicker.categoryHeadUid) return;
     setBusy(true);
     try {
       await api(`/api/issues/${issue.id}/forward`, {
         method: "POST",
-        body: JSON.stringify({ categoryId, note }),
+        body: JSON.stringify({
+          categoryId,
+          categoryHeadUid: forwardPicker.categoryHeadUid || undefined,
+          note,
+        }),
       });
       setDialog(null);
       onRefresh();
@@ -74,7 +75,7 @@ export function DispatchCard({
     } finally {
       setBusy(false);
     }
-  }, [issue.id, categoryId, note, onRefresh, showError]);
+  }, [issue.id, categoryId, forwardPicker.categoryHeadUid, note, onRefresh, showError]);
 
   const assign = useCallback(async () => {
     setBusy(true);
@@ -123,19 +124,11 @@ export function DispatchCard({
 
   const forwardPanel = canForward && (
     <div className="flex flex-col gap-3">
-      <p className="text-xs text-slate">Forward to a category head, who will assign a team and workers.</p>
+      <p className="text-xs text-slate">
+        Choose which category head should handle this issue — they will assign the team and workers.
+      </p>
       <div className="flex flex-col gap-2">
-        <label className="text-xs font-medium text-slate">
-          Category
-          <select className="input mt-1 w-full" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">Choose category…</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <CategoryHeadPickerFields picker={forwardPicker} />
         <label className="text-xs font-medium text-slate">
           Note <span className="font-normal text-slate/70">(optional)</span>
           <input
@@ -146,7 +139,11 @@ export function DispatchCard({
           />
         </label>
       </div>
-      <button className="btn btn-primary btn-sm self-start" disabled={busy || !categoryId} onClick={() => void forward()}>
+      <button
+        className="btn btn-primary btn-sm self-start"
+        disabled={busy || (!categoryId && !forwardPicker.categoryHeadUid)}
+        onClick={() => void forward()}
+      >
         <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         {busy ? "Routing…" : "Route to Category Head"}
       </button>
@@ -222,7 +219,7 @@ export function DispatchCard({
   );
 
   return (
-    <div className="card flex h-full min-w-0 flex-col gap-3 overflow-hidden">
+    <div className={`card flex h-full min-w-0 flex-col gap-3 overflow-hidden${isHazardIssue(issue) ? " card-hazard" : ""}`}>
       <button
         type="button"
         className="flex w-full flex-col gap-2 text-left"

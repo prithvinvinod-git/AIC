@@ -16,6 +16,7 @@ import { STATUSES } from "@/lib/types";
 import type { Category, Issue, IssueStatus, Role } from "@/lib/types";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { assertRouteAccess } from "@/lib/roleGuards";
+import { isHazardIssue } from "@/lib/hazard";
 
 const HISTORY_ROLES: Role[] = ["admin", "principal", "validator"];
 
@@ -292,7 +293,7 @@ export default function IssueHistoryPage() {
             </thead>
             <tbody>
               {issues.map((i) => (
-                <tr key={i.id} className="border-b border-silver last:border-0 hover:bg-paper">
+                <tr key={i.id} className={`border-b border-silver last:border-0 hover:bg-paper${isHazardIssue(i) ? " issue-tr-hazard" : ""}`}>
                   <td className="max-w-[260px] px-4 py-3 max-md:px-3 max-md:py-2">
                     <Link href={`/issues/${i.id}`} className="group block">
                       <span className="text-xs text-slate">{i.issueNo}</span>

@@ -34,6 +34,7 @@ import { api, ApiError } from "@/lib/clientApi";
 import { useActionError } from "@/components/ui/Toast";
 import { CATEGORY_COLORS } from "@/lib/chartColors";
 import { assertRouteAccess } from "@/lib/roleGuards";
+import { isHazardIssue } from "@/lib/hazard";
 import type { Issue, Requirement } from "@/lib/types";
 
 type Tab = "queue" | "history" | "analytics";
@@ -380,7 +381,7 @@ function QueueTab({
           (r) => r.approvalStatus !== "approved" && r.approvalStatus !== "rejected"
         );
         return (
-          <div key={issue.id} className="card flex h-full min-w-0 flex-col gap-3 overflow-hidden">
+          <div key={issue.id} className={`card flex h-full min-w-0 flex-col gap-3 overflow-hidden${isHazardIssue(issue) ? " card-hazard" : ""}`}>
             <button
               type="button"
               className="flex w-full flex-col gap-2 text-left"

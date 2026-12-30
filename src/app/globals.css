@@ -114,6 +114,46 @@ body {
   padding: var(--spacing-24);
 }
 
+/* Safety-hazard caution outlines on issue cards across every role's board.
+   `.card` itself has no border (elevation is box-shadow), so set an explicit
+   2px border with !important to beat Tailwind border/divide utilities. */
+.card-hazard {
+  border: 2px solid #dc2626 !important;
+}
+.dark .card-hazard {
+  border-color: #ef4444 !important;
+}
+
+/* Compact row variant (dashboard IssueBoard + recent-issues rows). */
+.issue-row-hazard {
+  border: 2px solid #dc2626 !important;
+  border-radius: 8px;
+}
+.dark .issue-row-hazard {
+  border-color: #ef4444 !important;
+}
+
+/* Table-row variant (issue history table, border-collapse: collapse). */
+.issue-tr-hazard {
+  border-top: 2px solid #dc2626 !important;
+  border-bottom: 2px solid #dc2626 !important;
+}
+.issue-tr-hazard td:first-child {
+  box-shadow: inset 3px 0 0 #dc2626;
+}
+.issue-tr-hazard td:last-child {
+  box-shadow: inset -3px 0 0 #dc2626;
+}
+.dark .issue-tr-hazard {
+  border-color: #ef4444 !important;
+}
+.dark .issue-tr-hazard td:first-child {
+  box-shadow: inset 3px 0 0 #ef4444;
+}
+.dark .issue-tr-hazard td:last-child {
+  box-shadow: inset -3px 0 0 #ef4444;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;

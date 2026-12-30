@@ -38,12 +38,7 @@ export default function ApprovalsPage() {
 
   const effectiveRole = (claims.portal ?? claims.role) as Role;
   const approvableEscalated = (escalated ?? []).filter((i) =>
-    canApproveEscalation(effectiveRole, i.priority, {
-      safetyHazard: Boolean(
-        i.escalation?.safetyHazard ||
-          i.aiSuggestion?.safetyFlags?.some(Boolean)
-      ),
-    })
+    canApproveEscalation(effectiveRole, i.priority)
   );
 
   const refreshAll = () => {
@@ -62,7 +57,7 @@ export default function ApprovalsPage() {
             ? "Approve critical (P1) escalations and over-limit purchases, and track approved work."
             : effectiveRole === "hod"
               ? "Approve high-severity (P2) escalations and over-limit purchases, and track approved work."
-              : "Approve P3–P5 escalations from your department, and track approved work."}
+              : "Approve P3–P5 issues from your department, and track approved work."}
         </p>
       </div>
 
@@ -84,7 +79,7 @@ export default function ApprovalsPage() {
                 ? "Critical (P1) issues will appear here once escalated by department validators."
                 : effectiveRole === "hod"
                   ? "High-severity (P2) issues will appear here once escalated by department validators."
-                  : "P3–P5 issues you escalate from your department will appear here for your approval."
+                  : "Validated P3–P5 issues from your department will appear here for your approval."
             }
           />
         ) : (

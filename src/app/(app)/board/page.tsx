@@ -14,6 +14,9 @@ import { PriorityBadge, StatusBadge } from "@/components/ui/Badge";
 import { IssuePhotos } from "@/components/ui/IssuePhotos";
 import { useActionError } from "@/components/ui/Toast";
 import { assertRouteAccess } from "@/lib/roleGuards";
+import { EscalationCard } from "@/components/issues/EscalationCard";
+import { canApproveEscalation } from "@/lib/escalationBand";
+import { isHazardIssue } from "@/lib/hazard";
 import type { Issue } from "@/lib/types";
 
 function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () => void; onTriaged: () => void }) {
@@ -75,7 +78,7 @@ function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () 
           disabled={busy !== null}
           onClick={() => void act("validate")}
         >
-          {busy === "validate" ? "Validating…" : "Validate & auto-route"}
+          {busy === "validate" ? "Validating…" : "Validate & send for approval"}
         </button>
         <input
           className="input flex-1"
@@ -106,6 +109,9 @@ export default function ValidatePage() {
   if (!issues) return <Loading label="Loading board…" />;
 
   const validateQueue = issues.filter((i) => i.status === "NEW");
+  const escalationQueue = issues.filter(
+    (i) => i.status === "ESCALATED" && canApproveEscalation("validator", i.priority)
+  );
   const active = issues.filter((i) => ["ASSIGNED", "ONGOING"].includes(i.status));
   const assignQueue = issues.filter((i) => i.status === "APPROVED");
   const blocked = issues.filter((i) => i.status === "PENDING");
@@ -140,7 +146,7 @@ export default function ValidatePage() {
             {validateQueue.map((issue) => {
               const open = openId === issue.id;
               return (
-                <div key={issue.id} className="card">
+                <div key={issue.id} className={`card${isHazardIssue(issue) ? " card-hazard" : ""}`}>
                   <button
                     type="button"
                     className="flex w-full flex-col gap-2 text-left"
@@ -174,6 +180,21 @@ export default function ValidatePage() {
                 </div>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="font-display text-lg max-md:text-base font-semibold text-ink">
+          Escalations to approve <span className="text-sm font-normal text-slate">({escalationQueue.length})</span>
+        </h2>
+        {escalationQueue.length === 0 ? (
+          <EmptyState title="No escalations to approve" body="Validated P3–P5 issues will appear here for your approval before routing to the maintenance head." />
+        ) : (
+          <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
+            {escalationQueue.map((issue) => (
+              <EscalationCard key={issue.id} issue={issue} onAction={() => void reload()} />
+            ))}
           </div>
         )}
       </section>

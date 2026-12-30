@@ -7,6 +7,7 @@ import type { Issue, Requirement } from "@/lib/types";
 import { api } from "@/lib/clientApi";
 import { StatusBadge, PriorityBadge } from "@/components/ui/Badge";
 import { useActionError } from "@/components/ui/Toast";
+import { isHazardIssue } from "@/lib/hazard";
 
 const inr = (n: number) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 
@@ -67,7 +68,7 @@ export function SeniorPurchaseApprovalCard({
   };
 
   return (
-    <div className="card min-w-0 overflow-hidden">
+    <div className={`card min-w-0 overflow-hidden${isHazardIssue(issue) ? " card-hazard" : ""}`}>
       <button
         type="button"
         className="flex w-full flex-col gap-2 text-left"

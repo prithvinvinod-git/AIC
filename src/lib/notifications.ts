@@ -133,14 +133,16 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
         "Issue escalated",
         `${issue.issueNo} escalated for ${escalationReviewerLabel(issue.priority)} approval.`
       );
-      // Exactly one band owner decides: P1 → Principal (global), P2 → HOD
-      // and P3–P5 → Dept Validator (both department-scoped, so filter the
-      // role broadcast to the issue's department via a users scan).
+      // Exactly one band owner decides (priority alone — hazard flag does
+      // not move the band): P1 → Principal (college-wide), P2 → HOD and
+      // P3–P5 → Dept Validator. Prefer department-scoped holders of the
+      // band role; fall back to all active holders in the college when the
+      // department has none so the notification is never dropped.
       const band = escalationBand(issue.priority);
       const payload = {
         type: "escalation" as const,
         title: "Escalation needs review",
-        body: `${issue.issueNo} (P${issue.priority}) needs severity confirmation.`,
+        body: `${issue.issueNo} (P${issue.priority}) needs ${escalationReviewerLabel(issue.priority)} approval.`,
         link,
       };
       if (band === "principal" || band === "both") {
@@ -157,20 +159,24 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
               .collection("users")
               .where("isActive", "==", true)
               .get();
-            const uids = snap.docs
-              .filter((d) => {
-                const data = d.data();
-                if (data.role !== ownerRole) return false;
-                if (issue.college && data.college && data.college !== issue.college)
-                  return false;
-                if (issue.department && data.department && data.department !== issue.department)
-                  return false;
-                return true;
-              })
-              .map((d) => d.id);
-            await notifyMany(uids, payload);
+            const candidates = snap.docs.filter((d) => {
+              const data = d.data();
+              if (data.role !== ownerRole) return false;
+              if (issue.college && data.college && data.college !== issue.college)
+                return false;
+              return true;
+            });
+            const deptMatched = issue.department
+              ? candidates.filter((d) => {
+                  const dept = d.data().department as string | undefined;
+                  return !dept || dept === issue.department;
+                })
+              : candidates;
+            const chosen = deptMatched.length ? deptMatched : candidates;
+            await notifyMany(chosen.map((d) => d.id), payload);
           } catch (e) {
             console.error("notify ESCALATED band owner failed", e);
+            await notifyRole([ownerRole], payload, issue.college);
           }
         })();
       }

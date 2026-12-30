@@ -3,8 +3,9 @@ import "server-only";
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { adminDb } from "./firebaseAdmin";
 import { DEFAULT_CONFIG } from "./constants";
-import { canApproveEscalation, escalationBand } from "./escalationBand";
-import { notify, notifyRole } from "./notifications";
+import { canApproveEscalation, escalationBand, escalationReviewerLabel } from "./escalationBand";
+import { notify, notifyMany, notifyRole } from "./notifications";
+import { isHazardIssue } from "./hazard";
 import { serverCached } from "./serverCache";
 import type {
   AppConfig,
@@ -107,8 +108,8 @@ function addHours(iso: string, hours: number): string {
 }
 
 /**
- * Fresh SLA block — clock starts at acceptance (VALIDATED for P3–5,
- * APPROVED for P1–2). Deadlines are stored on the doc for queue ordering.
+ * Fresh SLA block — the clock starts when work is assigned (ASSIGNED).
+ * Deadlines are stored on the doc for queue ordering.
  */
 function initSla(priority: number, config: AppConfig) {
   const now = new Date().toISOString();
@@ -175,12 +176,8 @@ const checkInspectSendBack = (issue: Issue, actor: Actor, input: TransitionInput
 
 /** Band-specific denial copy for ESCALATED approve/reject:
  *  P1 → Principal, P2 → HOD, P3–P5 → Dept Validator. */
-const hasSafetyHazard = (issue: Issue): boolean =>
-  Array.isArray(issue.aiSuggestion?.safetyFlags) &&
-  issue.aiSuggestion!.safetyFlags!.some(Boolean);
-
 const bandError = (issue: Issue, verb: "approved" | "rejected"): string => {
-  const band = escalationBand(issue.priority, { safetyHazard: hasSafetyHazard(issue) });
+  const band = escalationBand(issue.priority);
   const priority = issue.priority;
   if (band === "principal") return `Critical (P1) escalations are ${verb} by the Principal.`;
   if (band === "hod") return `High (P2) escalations are ${verb} by the HOD.`;
@@ -240,11 +237,7 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
       to: "APPROVED",
       roles: ["principal", "hod", "validator", "admin"],
       check: (issue, actor, input) => {
-        if (
-          !canApproveEscalation(actor.role, issue.priority, {
-            safetyHazard: hasSafetyHazard(issue),
-          })
-        )
+        if (!canApproveEscalation(actor.role, issue.priority))
           return bandError(issue, "approved");
         return !input.priority || (input.priority >= 1 && input.priority <= 5)
           ? null
@@ -255,11 +248,7 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
       to: "REJECTED",
       roles: ["principal", "hod", "validator", "admin"],
       check: (issue, actor, input) => {
-        if (
-          !canApproveEscalation(actor.role, issue.priority, {
-            safetyHazard: hasSafetyHazard(issue),
-          })
-        )
+        if (!canApproveEscalation(actor.role, issue.priority))
           return bandError(issue, "rejected");
         return input.rejectionReason && input.rejectionReason.trim().length >= 3
           ? null
@@ -284,9 +273,9 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
       to: "PENDING_ASSIGN",
       roles: ["maintenance_head", "validator", "admin"],
       check: (_i, _a, input) =>
-        input.categoryId || _i.routing?.categoryId
+        input.categoryId || input.categoryHeadUid || _i.routing?.categoryId
           ? null
-          : "Choose a category to forward this issue.",
+          : "Choose a category or category head to forward this issue.",
     },
     {
       to: "ASSIGNED",
@@ -443,15 +432,13 @@ function actorScopeError(issue: Issue, actor: Actor): string | null {
     actor.department !== issue.department
   ) {
     // Exception: the severity band owns an ESCALATED issue across
-    // departments. A P2 hazard escalated to the HOD must be decidable by
-    // that HOD even when the issue was filed under another department;
-    // otherwise the issue is tagged for them but unreachable. College
-    // scope above still applies.
+    // departments (P1 → Principal, P2 → HOD, P3–P5 → Validator). The band's
+    // approver must be able to decide it even when the issue was filed under
+    // another department; otherwise a band notification would be tagged for
+    // them yet unreachable. College scope above still applies.
     const isBandOwner =
       issue.status === "ESCALATED" &&
-      canApproveEscalation(actor.role, issue.priority, {
-        safetyHazard: hasSafetyHazard(issue),
-      });
+      canApproveEscalation(actor.role, issue.priority);
     if (!isBandOwner) return "This issue belongs to another department.";
   }
   return null;
@@ -689,32 +676,35 @@ export async function applyTransition(
         patches.priority = priority;
         patches.prioritySetBy = { uid: actor.uid, name: actor.name };
         patches.prioritySetAt = nowIso();
-        if (priority <= 2) {
-          finalStatus = "ESCALATED";
-          steps.push(timelineEntry(issue.status, "VALIDATED", actor, note, false));
-          steps.push(
-            timelineEntry("VALIDATED", "ESCALATED", actor, "Auto-escalated for P1–2 severity", true)
-          );
-          patches.escalation = {
-            required: true,
-            status: "pending",
-          };
-        } else {
-          finalStatus = "ROUTED";
-          steps.push(timelineEntry(issue.status, "VALIDATED", actor, note, false));
-          steps.push(
-            timelineEntry("VALIDATED", "ROUTED", actor, "Auto-routed to maintenance head", true)
-          );
-          const r = issue.routing || { categoryId: "", categoryName: "", teamId: "", staff: [] };
-          patches.routing = {
-            categoryId: r.categoryId || "",
-            categoryName: r.categoryName || "",
-            teamId: r.teamId || "",
-            staff: r.staff || [],
-            maintenanceHeadUid: input.maintenanceHeadUid || r.maintenanceHeadUid,
-            note: r.note,
-          };
-        }
+        // Every validated issue lands on its priority band owner for an
+        // explicit approve/reject decision: P1 → Principal, P2 → HOD,
+        // P3–P5 → Dept Validator. Approving then routes to the maintenance
+        // head — validation never auto-routes straight to dispatch.
+        const band = escalationBand(priority);
+        const reviewerLabel =
+          band === "principal"
+            ? "the Principal"
+            : band === "hod"
+              ? "the HOD"
+              : band === "validator"
+                ? "the Dept Validator"
+                : "leadership";
+        finalStatus = "ESCALATED";
+        steps.push(timelineEntry(issue.status, "VALIDATED", actor, note, false));
+        steps.push(
+          timelineEntry(
+            "VALIDATED",
+            "ESCALATED",
+            actor,
+            `Sent to ${reviewerLabel} for P${priority} approval`,
+            true
+          )
+        );
+        patches.escalation = {
+          required: true,
+          status: "pending",
+          ...(isHazardIssue(issue) ? { safetyHazard: true } : {}),
+        };
         break;
       }
       case "REJECTED": {
@@ -729,32 +719,36 @@ export async function applyTransition(
         break;
       }
       case "ESCALATED": {
+        const hazard = input.safetyEscalation === true || isHazardIssue(issue);
         patches.escalation = {
           required: true,
           status: "pending",
-          ...(input.safetyEscalation ? { safetyHazard: true } : {}),
+          ...(hazard ? { safetyHazard: true } : {}),
         };
         if (input.safetyEscalation) {
-          // Persist the AI-suggested severity NOW: the band is derived from
-          // `priority`, so escalating at priority 0/reporter-default left
-          // the issue band-less ("both") — tagged HOD but filtered out of
-          // every band owner's panel. Hazard floor: never below P2.
+          // Persist AI-suggested severity as-is so the priority band decides
+          // the reviewer even for hazards: P1 → Principal, P2 → HOD,
+          // P3–P5 → Validator. Never bump a P3–P5 hazard up to P2 just because
+          // it is a hazard. Only fall back to P2 when priority is unknown.
+          const current = issue.priority;
           const suggested = issue.aiSuggestion?.suggestedPriority;
-          const floor =
-            suggested && suggested >= 1 && suggested <= 5
-              ? Math.min(suggested, 2)
-              : 2;
-          patches.priority = floor;
-          patches.prioritySetBy = { uid: "ai-triage", name: "AI Triage" };
-          patches.prioritySetAt = nowIso();
-        }
-        if (input.safetyEscalation) {
+          const hazardPriority =
+            current >= 1 && current <= 5
+              ? current
+              : suggested && suggested >= 1 && suggested <= 5
+                ? suggested
+                : 2;
+          if (hazardPriority !== current) {
+            patches.priority = hazardPriority;
+            patches.prioritySetBy = { uid: "ai-triage", name: "AI Triage" };
+            patches.prioritySetAt = nowIso();
+          }
           steps.push(
             timelineEntry(
               issue.status,
               "ESCALATED",
               actor,
-              "Auto-escalated: safety hazard detected",
+              `Auto-escalated: safety hazard detected — routed to ${escalationReviewerLabel(hazardPriority)} (P${hazardPriority})`,
               true
             )
           );
@@ -775,6 +769,7 @@ export async function applyTransition(
         patches.escalation = {
           required: issue.escalation?.required !== false,
           status: "confirmed",
+          ...(isHazardIssue(issue) ? { safetyHazard: true } : {}),
           reviewedBy: { uid: actor.uid, name: actor.name },
           reviewedAt: nowIso(),
           note: note || issue.escalation?.note,
@@ -1006,11 +1001,12 @@ export async function applyTransition(
 /**
  * Safety auto-escalation. When AI (or the deterministic fallback) detects a
  * safety hazard on a NEW issue we bypass the normal VALIDATED path and jump
- * straight to ESCALATED so HOD/Principal review it immediately — a water leak
- * near a panel must not wait for a validator to notice. Appends the
- * "Auto-escalated: safety hazard detected" timeline entry and notifies dept
- * HOD/principal + admin + reporter. No-op (returns null) when the issue is
- * no longer NEW or carries no safety flags, so re-runs are safe.
+ * straight to ESCALATED so its priority band owner reviews it immediately —
+ * a water leak near a panel must not sit unseen in a queue. Reviewer follows
+ * priority alone (P1 → Principal, P2 → HOD, P3–P5 → Validator); the hazard
+ * flag and red card border stay on the issue. Notifies the band owner +
+ * admin + reporter. No-op (returns null) when the issue is no longer NEW or
+ * carries no safety flags, so re-runs are safe.
  */
 export async function escalateForSafety(
   issueId: string,
@@ -1034,27 +1030,57 @@ export async function escalateForSafety(
   );
 
   const link = `/issues/${issueId}`;
-  // Notify ONLY the band owner: P1 hazard -> Principal, P2 hazard -> HOD
-  // (admin always copied). Broadcasting to both made the wrong panel feel
-  // responsible while the owner's queue stayed hidden.
-  const band = escalationBand(updated.priority, { safetyHazard: true });
-  const bandRoles: Role[] =
-    band === "principal" ? ["principal", "admin"] : ["hod", "admin"];
-  await notifyRole(
-    bandRoles,
-    {
-      type: "escalation",
-      title: "Safety alert — immediate review",
-      body: `${updated.issueNo}: ${flags.slice(0, 3).join(", ")}. Auto-escalated to ${band === "principal" ? "the Principal" : "the HOD"} — confirm severity and dispatch.`,
-      link,
-    },
-    updated.college
-  );
+  const band = escalationBand(updated.priority);
+  const reviewerLabel = escalationReviewerLabel(updated.priority);
+  const payload = {
+    type: "escalation",
+    title: "Safety alert — immediate review",
+    body: `${updated.issueNo} (P${updated.priority}): ${flags.slice(0, 3).join(", ")}. Auto-escalated to ${reviewerLabel} — approve & route to maintenance head, or reject with a reason.`,
+    link,
+  };
+
+  if (band === "principal" || band === "both") {
+    await notifyRole(
+      band === "principal" ? ["principal", "admin"] : ["principal", "hod", "admin"],
+      payload,
+      updated.college
+    );
+  } else {
+    // Department-scoped band owner (HOD for P2, Validator for P3–P5): prefer
+    // HODs/validators of the issue's department, falling back to all active
+    // holders of that role in the college when no department-specific account
+    // exists so a safety alert is never dropped.
+    const ownerRole: Role = band === "hod" ? "hod" : "validator";
+    try {
+      const usersSnap = await db
+        .collection("users")
+        .where("isActive", "==", true)
+        .get();
+      const candidates = usersSnap.docs.filter((d) => {
+        const data = d.data();
+        if (data.role !== ownerRole) return false;
+        if (updated.college && data.college && data.college !== updated.college) return false;
+        return true;
+      });
+      const deptMatched = updated.department
+        ? candidates.filter((d) => {
+            const dept = d.data().department as string | undefined;
+            return !dept || dept === updated.department;
+          })
+        : candidates;
+      const chosen = deptMatched.length ? deptMatched : candidates;
+      await notifyMany(chosen.map((d) => d.id), payload);
+      await notifyRole(["admin"], payload, updated.college);
+    } catch (e) {
+      console.error("escalateForSafety band owner notify failed", e);
+      await notifyRole([ownerRole, "admin"], payload, updated.college);
+    }
+  }
   if (updated.reporter?.uid) {
     await notify(updated.reporter.uid, {
       type: "escalation",
       title: "Issue escalated for safety",
-      body: `${updated.issueNo} was auto-escalated because a safety hazard was detected. Leadership is reviewing it now.`,
+      body: `${updated.issueNo} was auto-escalated because a safety hazard was detected. ${reviewerLabel} is reviewing it now.`,
       link,
     });
   }

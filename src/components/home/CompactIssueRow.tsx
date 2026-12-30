@@ -2,6 +2,7 @@ import Link from "next/link";
 import { StatusBadge, PriorityBadge } from "@/components/ui/Badge";
 import { timeAgo } from "@/lib/format";
 import type { Issue } from "@/lib/types";
+import { isHazardIssue } from "@/lib/hazard";
 
 /** Compact single-row issue entry used by the dashboard boards and panels.
  *  Pass `bordered` to render as a separate rounded card (latest-issues panel). */
@@ -17,7 +18,7 @@ export default function CompactIssueRow({
       href={`/issues/${issue.id}`}
       className={`group flex min-w-0 items-center justify-between gap-3 transition-colors hover:bg-paper sm:gap-4 ${
         bordered ? "rounded-lg border border-silver px-2 py-2.5" : "px-1 py-2"
-      }`}
+      }${isHazardIssue(issue) ? " issue-row-hazard" : ""}`}
     >
       <div className="min-w-0 space-y-1">
         {issue.issueNo && (

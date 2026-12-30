@@ -1,0 +1,168 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/clientApi";
+import type { Issue } from "@/lib/types";
+
+export interface CategoryOption {
+  id: string;
+  name: string;
+  headUid?: string;
+}
+
+export interface CategoryHeadOption {
+  uid: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+}
+
+/**
+ * Shared state for choosing a category + specific category head when routing
+ * work (Maintenance Head dispatch override, or validator forward). Keeps the
+ * two dropdowns in sync: picking a head picks their category, and picking a
+ * category defaults to its head while still allowing any head to be chosen.
+ */
+export function useCategoryHeadPicker(issue: Issue, enabled = true) {
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [heads, setHeads] = useState<CategoryHeadOption[]>([]);
+  const [categoryId, setCategoryId] = useState(issue.routing?.categoryId || "");
+  const [categoryHeadUid, setCategoryHeadUid] = useState(
+    issue.routing?.categoryHeadUid || ""
+  );
+  const [loaded, setLoaded] = useState(false);
+  const loadingRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled || loaded || loadingRef.current) return;
+    loadingRef.current = true;
+    let cancelled = false;
+
+    Promise.all([
+      api<{ categories: CategoryOption[] }>("/api/categories"),
+      api<{ heads: CategoryHeadOption[] }>("/api/category-heads"),
+    ])
+      .then(([catRes, headRes]) => {
+        if (cancelled) return;
+        const cats = catRes.categories || [];
+        const hs = headRes.heads || [];
+        setCategories(cats);
+        setHeads(hs);
+
+        const aiMatch = cats.find((c) => c.name === issue.aiSuggestion?.category);
+        const initialCatId = issue.routing?.categoryId || aiMatch?.id || "";
+        const catDefaultHeadId = initialCatId
+          ? cats.find((c) => c.id === initialCatId)?.headUid ||
+            hs.find((h) => h.categoryId === initialCatId)?.uid ||
+            ""
+          : "";
+
+        const initialHeadUid =
+          issue.routing?.categoryHeadUid || catDefaultHeadId || "";
+        setCategoryHeadUid(initialHeadUid);
+
+        const headObj = hs.find((h) => h.uid === initialHeadUid);
+        const resolvedCatId = initialCatId || headObj?.categoryId || "";
+        setCategoryId(resolvedCatId);
+
+        setLoaded(true);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        loadingRef.current = false;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    enabled,
+    loaded,
+    issue.id,
+    issue.routing?.categoryId,
+    issue.routing?.categoryHeadUid,
+    issue.aiSuggestion?.category,
+  ]);
+
+  const selectCategory = useCallback(
+    (nextCategoryId: string) => {
+      setCategoryId(nextCategoryId);
+      const defaultHead =
+        categories.find((c) => c.id === nextCategoryId)?.headUid ||
+        heads.find((h) => h.categoryId === nextCategoryId)?.uid ||
+        "";
+      setCategoryHeadUid(defaultHead);
+    },
+    [categories, heads]
+  );
+
+  const selectHead = useCallback(
+    (nextHeadUid: string) => {
+      setCategoryHeadUid(nextHeadUid);
+      const head = heads.find((h) => h.uid === nextHeadUid);
+      if (head?.categoryId) setCategoryId(head.categoryId);
+    },
+    [heads]
+  );
+
+  return {
+    categories,
+    heads,
+    categoryId,
+    categoryHeadUid,
+    selectCategory,
+    selectHead,
+    loaded,
+  };
+}
+
+export function CategoryHeadPickerFields({
+  picker,
+}: {
+  picker: ReturnType<typeof useCategoryHeadPicker>;
+}) {
+  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead } = picker;
+  const knownHead = heads.some((h) => h.uid === categoryHeadUid);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="text-xs font-medium text-slate">
+        Category head <span className="font-normal text-slate/70">(who handles this)</span>
+        <select
+          className="input mt-1 w-full"
+          value={categoryHeadUid}
+          onChange={(e) => selectHead(e.target.value)}
+        >
+          <option value="">Category default head</option>
+          {categoryHeadUid && !knownHead && (
+            <option value={categoryHeadUid}>Current assigned head</option>
+          )}
+          {heads.map((h) => (
+            <option key={h.uid} value={h.uid}>
+              {h.name}
+              {h.categoryName ? ` — ${h.categoryName}` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-xs font-medium text-slate">
+        Category
+        <select
+          className="input mt-1 w-full"
+          value={categoryId}
+          onChange={(e) => selectCategory(e.target.value)}
+        >
+          <option value="">Choose category…</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-xs text-slate/80">
+        Override the suggested category or pick a specific category head if needed. Only your chosen category head gets this issue to assign workers.
+      </p>
+    </div>
+  );
+}

@@ -8,6 +8,7 @@ import { PriorityBadge, StatusBadge } from "./Badge";
 import { IssuePhotos } from "./IssuePhotos";
 import { FeedbackStars } from "./FeedbackStars";
 import { SlaBreachLine } from "@/components/issues/SlaBreachLine";
+import { isHazardIssue } from "@/lib/hazard";
 
 export function IssueCard({ issue, onClose }: { issue: Issue; onClose?: () => void }) {
   const sla = issue.sla;
@@ -18,7 +19,7 @@ export function IssueCard({ issue, onClose }: { issue: Issue; onClose?: () => vo
   const canClose = issue.status === "VERIFIED" && !!onClose;
 
   return (
-    <div className="card flex flex-col gap-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]">
+    <div className={`card flex flex-col gap-3 transition-shadow hover:shadow-[var(--shadow-card-hover)]${isHazardIssue(issue) ? " card-hazard" : ""}`}>
       <Link href={`/issues/${issue.id}`} className="flex flex-1 flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">

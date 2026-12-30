@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
 import { randomUUID } from "crypto";
-import type { Query } from "firebase-admin/firestore";
+import type { Query, QuerySnapshot } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAuth } from "@/lib/auth";
 import { json, parseBody, handleError } from "@/lib/api";
@@ -222,18 +222,43 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     if (user.role === "reporter" || mine) {
       query = query.where("reporter.uid", "==", user.uid);
       if (user.college) query = query.where("college", "==", user.college);
-    } else if (user.role === "validator") {
-      query = query.where("college", "==", user.college || "");
-      query = query.where("department", "==", user.department);
     } else if (user.role === "maintenance_head") {
       query = query.where("routing.maintenanceHeadUid", "==", user.uid);
       if (user.college) query = query.where("college", "==", user.college);
     } else if (user.role === "category_head") {
+      // A category head sees issues in categories they lead AND issues a
+      // maintenance head explicitly assigned to them via routing.categoryHeadUid
+      // (category-head override even when categoryId differs from their profile).
       const catSnap = await db.collection("categories").where("headUid", "==", user.uid).get();
-      const categoryIds = catSnap.docs.map((d) => d.id);
-      if (!categoryIds.length) return json({ issues: [] });
-      query = query.where("routing.categoryId", "in", categoryIds.slice(0, 10));
-      if (user.college) query = query.where("college", "==", user.college);
+      const categoryIds = catSnap.docs.map((d) => d.id).slice(0, 10);
+      const base = db.collection("issues");
+      const queries: Promise<QuerySnapshot>[] = [
+        base.where("routing.categoryHeadUid", "==", user.uid).limit(200).get(),
+      ];
+      if (categoryIds.length) {
+        let q: Query = base.where("routing.categoryId", "in", categoryIds);
+        if (user.college) q = q.where("college", "==", user.college);
+        queries.push(q.orderBy("createdAt", "desc").limit(100).get());
+      }
+      const snaps = await Promise.all(queries);
+      const byId = new Map<string, Issue>();
+      for (const snap of snaps) {
+        for (const d of snap.docs) {
+          const data = d.data();
+          if (!Array.isArray(data.requirements)) data.requirements = [];
+          delete data.trackingToken;
+          byId.set(d.id, { id: d.id, ...data } as Issue);
+        }
+      }
+      const issues = [...byId.values()]
+        .filter(
+          (i) =>
+            (!user.college || !i.college || i.college === user.college) &&
+            (!status || status === "all" || i.status === status)
+        )
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+        .slice(0, 100);
+      return json({ issues });
     } else if (user.role === "maintenance") {
       const teamSnap = await db
         .collection("teams")
@@ -243,14 +268,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       if (teamIds.length) query = query.where("routing.teamId", "in", teamIds);
       else return json({ issues: [] });
       if (user.college) query = query.where("college", "==", user.college);
-    } else if (user.role === "hod" || user.role === "principal") {
+    } else if (user.role === "hod" || user.role === "principal" || user.role === "validator") {
       if (user.college) query = query.where("college", "==", user.college);
-      // HODs normally see their department; but ESCALATED issues are owned
-      // by severity band (P2 hazard -> HOD, P1 hazard -> Principal), so a
-      // band-owned escalation from another department must still appear in
-      // the owner's Approvals panel. Fetch the department slice plus the
-      // college-wide ESCALATED slice, then merge by id.
-      if (user.role === "hod" && user.department) {
+      // HODs/validators normally see their department; but ESCALATED issues
+      // are owned by priority band (P1 → Principal, P2 → HOD, P3–P5 →
+      // Validator), so a band-owned escalation must still appear in the
+      // owner's Approvals panel even across departments. Fetch the department
+      // slice plus the college-wide ESCALATED slice, then merge by id.
+      if ((user.role === "hod" || user.role === "validator") && user.department) {
         const [deptSnap, escSnap] = await Promise.all([
           query
             .where("department", "==", user.department)

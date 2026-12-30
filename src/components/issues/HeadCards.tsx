@@ -7,6 +7,7 @@ import { api } from "@/lib/clientApi";
 import { StatusBadge, PriorityBadge } from "@/components/ui/Badge";
 import { IssuePhotos } from "@/components/ui/IssuePhotos";
 import { useActionError } from "@/components/ui/Toast";
+import { isHazardIssue } from "@/lib/hazard";
 
 export function RouteToHeadCard({
   issue,
@@ -36,7 +37,7 @@ export function RouteToHeadCard({
   }, [issue.id, pending, onRefresh, showError]);
 
   return (
-    <div className="card">
+    <div className={`card${isHazardIssue(issue) ? " card-hazard" : ""}`}>
       <button
         type="button"
         className="flex w-full flex-col gap-2 text-left"

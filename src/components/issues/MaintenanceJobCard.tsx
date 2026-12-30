@@ -14,6 +14,7 @@ import { useActionError } from "@/components/ui/Toast";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { RequirementCheck } from "@/components/issues/RequirementCheck";
 import { SlaBreachLine } from "@/components/issues/SlaBreachLine";
+import { isHazardIssue } from "@/lib/hazard";
 
 interface DraftRequirement {
   item: string;
@@ -384,7 +385,7 @@ export function MaintenanceJobCard({
   ) : null;
 
   return (
-    <div className="card flex h-full min-w-0 flex-col gap-3 overflow-hidden">
+    <div className={`card flex h-full min-w-0 flex-col gap-3 overflow-hidden${isHazardIssue(issue) ? " card-hazard" : ""}`}>
       <button
         type="button"
         className="flex w-full flex-col gap-2 text-left"

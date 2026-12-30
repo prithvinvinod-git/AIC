@@ -9,6 +9,7 @@ import { StatusBadge, PriorityBadge } from "@/components/ui/Badge";
 import { IssuePhotos } from "@/components/ui/IssuePhotos";
 import { FeedbackStars } from "@/components/ui/FeedbackStars";
 import { useActionError } from "@/components/ui/Toast";
+import { isHazardIssue } from "@/lib/hazard";
 
 export function EscalationCard({
   issue,
@@ -58,7 +59,7 @@ export function EscalationCard({
   };
 
   return (
-    <div className="card">
+    <div className={`card${isHazardIssue(issue) ? " card-hazard" : ""}`}>
       <button
         type="button"
         className="flex w-full flex-col gap-2 text-left"

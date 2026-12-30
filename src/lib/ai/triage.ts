@@ -385,7 +385,7 @@ export async function applyTriagePriority(issueId: string, result: TriageResult)
       );
     }
 
-    // Safety hazard on a NEW issue → machine auto-escalates to leadership.
+    // Safety hazard on a NEW issue → machine auto-escalates to its priority band owner.
     // Runs after the transaction above completes (it starts its own).
     if (!result.isSpam && result.safetyFlags.length > 0) {
       await escalateForSafety(issueId);

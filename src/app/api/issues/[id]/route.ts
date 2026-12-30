@@ -6,19 +6,16 @@ import type { Issue } from "@/lib/types";
 
 const db = adminDb();
 
-/** Detail-view scope, mirroring machine + list scoping: admins and reporters
- *  (outside the workflow) are unrestricted; college-scoped staff are confined
- *  to their own college; validator/hod additionally to their department. */
+/** Detail-view read scope: anyone signed in may read issues within their own
+ *  college (the shared IssueBoard and ESCALATED approval queues are already
+ *  college-wide, and reporters are unrestricted). Restricting validator/HOD
+ *  reads by department caused "Not allowed." when opening band notifications
+ *  across departments — and again after approval moved the issue past
+ *  ESCALATED. Write/transition scope stays department-enforced in
+ *  actorScopeError (with the priority band-owner exception). */
 function canReadIssue(user: AuthUser, issue: Issue): boolean {
   if (user.role === "admin" || user.role === "reporter") return true;
   if (user.college && issue.college && user.college !== issue.college) return false;
-  if (
-    (user.role === "validator" || user.role === "hod") &&
-    user.department &&
-    issue.department &&
-    user.department !== issue.department
-  )
-    return false;
   return true;
 }
 

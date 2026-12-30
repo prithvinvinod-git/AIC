@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { adminDb } from "@/lib/firebaseAdmin";
 import { runTransition } from "@/lib/transition";
-import { resolveMaintenanceHead } from "@/lib/issueMachine";
 import { parseBody, handleError } from "@/lib/api";
 
 const schema = z.object({
@@ -12,9 +10,9 @@ const schema = z.object({
 
 /**
  * POST /api/issues/[id]/validate — Validator marks valid + sets priority.
- * For P3–5 the machine auto-routes to the department maintenance head; we
- * resolve that head up-front and pass their uid so the ROUTED cascade can
- * denormalize it and notify the right person.
+ * The machine moves it to ESCALATED on the priority band owner (P1 → Principal,
+ * P2 → HOD, P3–P5 → Dept Validator). Approving there (/approve) routes it to
+ * the maintenance head; rejecting (/reject) requires a reason.
  */
 export async function POST(
   req: NextRequest,
@@ -23,15 +21,8 @@ export async function POST(
   try {
     const { id } = await ctx.params;
     const body = await parseBody(req, schema);
-    const preParsed: Record<string, unknown> = { ...body };
 
-    const issueSnap = await adminDb().doc(`issues/${id}`).get();
-    if (issueSnap.exists && (body.priority ?? issueSnap.data()?.priority) > 2) {
-      const headId = await resolveMaintenanceHead(adminDb(), issueSnap.data() ?? {});
-      if (headId) preParsed.maintenanceHeadUid = headId;
-    }
-
-    return runTransition(req, id, schema, "VALIDATED", preParsed);
+    return runTransition(req, id, schema, "VALIDATED", { ...body });
   } catch (e) {
     return handleError(e);
   }

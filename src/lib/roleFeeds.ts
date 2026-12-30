@@ -1,4 +1,5 @@
 import type { Issue, Role } from "@/lib/types";
+import { canApproveEscalation } from "@/lib/escalationBand";
 
 export const MAX_RECENT = 3;
 export const OPEN_JOB_STATUSES = ["ASSIGNED", "ONGOING", "PENDING"];
@@ -30,12 +31,14 @@ export function feedFor(role: Role, department?: string): RoleFeed {
     case "validator":
       return {
         title: "Escalations to approve",
-        subtitle: `P3–P5 escalations from ${department || "your department"} awaiting your approval.`,
-        ctaLabel: "Validate board",
-        ctaHref: "/board",
+        subtitle: `P3–P5 issues from ${department || "your department"} awaiting your approval.`,
+        ctaLabel: "Open approvals",
+        ctaHref: "/approvals",
         params: { status: "ESCALATED" },
         emptyTitle: "No escalations pending",
-        emptyBody: "P3–P5 issues you escalate will appear here for your approval.",
+        emptyBody: "Validated P3–P5 issues from your department will appear here for your approval.",
+        pick: (issues) =>
+          issues.filter((i) => canApproveEscalation("validator", i.priority)),
       };
     case "hod":
       return {
@@ -46,6 +49,8 @@ export function feedFor(role: Role, department?: string): RoleFeed {
         params: { status: "ESCALATED" },
         emptyTitle: "No escalations pending",
         emptyBody: "High-severity issues will flow here from department validation.",
+        pick: (issues) =>
+          issues.filter((i) => canApproveEscalation("hod", i.priority)),
       };
     case "principal":
       return {
@@ -56,6 +61,8 @@ export function feedFor(role: Role, department?: string): RoleFeed {
         params: { status: "ESCALATED" },
         emptyTitle: "Approval queue is clear",
         emptyBody: "Critical issues will appear here once escalated by department validators.",
+        pick: (issues) =>
+          issues.filter((i) => canApproveEscalation("principal", i.priority)),
       };
     case "maintenance":
       return {
@@ -75,7 +82,7 @@ export function feedFor(role: Role, department?: string): RoleFeed {
         ctaHref: "/dispatch",
         params: { status: "ROUTED" },
         emptyTitle: "Nothing to dispatch",
-        emptyBody: "Validated P3–5 issues will land here for you to forward to a category team.",
+        emptyBody: "Approved issues routed to you will land here for you to forward to a category head.",
         pick: (issues) => issues.filter((i) => ["ROUTED"].includes(i.status)),
       };
     case "category_head":

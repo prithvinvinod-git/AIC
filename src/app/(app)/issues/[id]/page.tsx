@@ -15,7 +15,7 @@ import { CloseIssueModal } from "@/components/issues/CloseIssueModal";
 import { CommentsSection } from "@/components/issues/CommentsSection";
 import { IssueActions, RequirementsPanel } from "@/components/issues/IssueActions";
 import { EscalationCard } from "@/components/issues/EscalationCard";
-import { canApproveEscalation } from "@/lib/escalationBand";
+import { canApproveEscalation, escalationReviewerLabel } from "@/lib/escalationBand";
 import { CurrentHolderPill } from "@/components/issues/CurrentHolderPill";
 import { Timeline } from "@/components/issues/Timeline";
 import { deadlineLabel, formatDateTime, timeAgo } from "@/lib/format";
@@ -61,18 +61,13 @@ export default function IssueDetailPage() {
       ? deadlineLabel(issue.sla.resolutionDeadline)
       : null;
 
-  // Band owner (P1 hazard -> Principal, P2 hazard -> HOD) deciding an
-  // ESCALATED issue from its detail page: show the same decision card as
-  // the Approvals panel so the action is reachable wherever they land.
+  // Priority band owner (P1 → Principal, P2 → HOD, P3–P5 → Validator)
+  // deciding an ESCALATED issue from its detail page: show the same decision
+  // card as the Approvals panel so the action is reachable wherever they land.
   const effectiveRole = (claims.portal ?? claims.role) as Role;
   const isEscalationDecision =
     issue.status === "ESCALATED" &&
-    canApproveEscalation(effectiveRole, issue.priority, {
-      safetyHazard: Boolean(
-        issue.escalation?.safetyHazard ||
-          issue.aiSuggestion?.safetyFlags?.some(Boolean)
-      ),
-    });
+    canApproveEscalation(effectiveRole, issue.priority);
 
   return (
     <div className="flex flex-col gap-6">
@@ -87,8 +82,8 @@ export default function IssueDetailPage() {
               <ShieldAlert className="h-[22px] w-[22px]" aria-hidden /> Safety hazard detected
             </p>
             <p className="mt-1.5 text-sm leading-relaxed text-danger/90">
-              {issue.aiSuggestion.safetyFlags.join(" · ")} — this issue was auto-escalated to
-              leadership for immediate action.
+              {issue.aiSuggestion.safetyFlags.join(" · ")} — priority band for review:{" "}
+              {escalationReviewerLabel(issue.priority)} (P{issue.priority}).
             </p>
           </div>
           <p className="shrink-0 rounded-lg bg-white/70 px-3.5 py-2 text-xs font-medium text-graphite sm:text-right">

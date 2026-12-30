@@ -2,12 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
-import type { Issue, Requirement, Role, TeamWithMembers } from "@/lib/types";
+import type { Issue, Requirement, TeamWithMembers } from "@/lib/types";
 import { api } from "@/lib/clientApi";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useActionError } from "@/components/ui/Toast";
 import { RequirementCheck } from "@/components/issues/RequirementCheck";
 import { canApproveEscalation } from "@/lib/escalationBand";
+import {
+  CategoryHeadPickerFields,
+  useCategoryHeadPicker,
+} from "@/components/issues/CategoryHeadPicker";
 
 interface Props {
   issue: Issue;
@@ -47,7 +51,7 @@ export function IssueActions({ issue, onChanged }: Props) {
         <div className="flex flex-col gap-4">
           <AssignPanel issue={issue} onChanged={onChanged} />
           <div className="card">
-            <p className="text-sm text-slate">This issue is awaiting HOD/Principal approval.</p>
+            <p className="text-sm text-slate">This legacy validated issue is awaiting routing to the maintenance chain.</p>
             <button
               className="btn btn-ghost btn-sm mt-3"
               disabled={busy}
@@ -92,32 +96,9 @@ export function IssueActions({ issue, onChanged }: Props) {
     }
   }
 
-  // Severity-band approval: P1 → Principal; P2 → HOD; P3–P5 → Dept
-  // Validator; unset/legacy → any of the three (portal roles included).
-  // Approval cascades straight to the specific maintenance head.
-  const approverRole = (claims.portal ?? claims.role) as Role;
-  if (
-    (role === "hod" || role === "principal" || role === "validator" || claims.portal) &&
-    issue.status === "ESCALATED" &&
-    canApproveEscalation(approverRole, issue.priority)
-  ) {
-    return (
-      <div className="card">
-        <p className="font-medium text-graphite">Approve this escalation</p>
-        <div className="mt-3 flex items-center gap-3">
-          <button
-            className="btn btn-primary btn-sm"
-            disabled={busy}
-            onClick={() => void run(`/api/issues/${issue.id}/approve`, { note: "Approved for execution." })}
-          >
-            {busy ? "Approving…" : "Approve & send to maintenance head"}
-          </button>
-          {errorEl}
-        </div>
-      </div>
-    );
-  }
-
+  // Band approvers (P1 → Principal, P2 → HOD, P3–P5 → Validator) decide an
+  // ESCALATED issue through EscalationCard, which the detail page renders
+  // above this component (approve → maintenance head, or reject with reason).
   if (role === "maintenance") {
     if (issue.status === "ASSIGNED") {
       return <AssignedActions issue={issue} onChanged={onChanged} />;
@@ -236,7 +217,7 @@ function ValidatorActions({ issue, onChanged }: { issue: Issue; onChanged: () =>
           </select>
         </div>
         <button className="btn btn-primary" disabled={busy} onClick={() => void act("validate")}>
-          {busy ? "Validating…" : "Validate & auto-route"}
+          {busy ? "Validating…" : "Validate & send for approval"}
         </button>
         <input
           className="input flex-1"
@@ -502,50 +483,76 @@ function ForwardPanel({
   onChanged: () => void;
   to?: "ROUTED" | "PENDING_ASSIGN";
 }) {
+  const picker = useCategoryHeadPicker(issue, to === "PENDING_ASSIGN");
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
-  const [categoryId, setCategoryId] = useState(issue.routing?.categoryId || "");
+  const [routeCategoryId, setRouteCategoryId] = useState(issue.routing?.categoryId || "");
+  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const { showError, errorEl } = useActionError();
-  const hasCategory = Boolean(issue.routing?.categoryId);
 
   useEffect(() => {
-    if (to === "ROUTED" || hasCategory) return;
+    if (to !== "ROUTED") return;
     void api<{ categories: { id: string; name: string }[] }>("/api/categories")
       .then((res) => setCategories(res.categories))
       .catch(() => showError("Couldn't load categories."));
-  }, [to, hasCategory, showError]);
+  }, [to, showError]);
 
   const forward = useCallback(async () => {
-    if (!hasCategory && !categoryId) return;
+    if (to === "PENDING_ASSIGN" && !picker.categoryId && !picker.categoryHeadUid) return;
+    if (to === "ROUTED" && !routeCategoryId) return;
     setBusy(true);
     try {
       await api(`/api/issues/${issue.id}/forward`, {
         method: "POST",
-        body: JSON.stringify({ to, categoryId }),
+        body: JSON.stringify(
+          to === "PENDING_ASSIGN"
+            ? {
+                to,
+                categoryId: picker.categoryId || undefined,
+                categoryHeadUid: picker.categoryHeadUid || undefined,
+                note: note.trim() || undefined,
+              }
+            : { to, categoryId: routeCategoryId }
+        ),
       });
       onChanged();
     } catch (e) {
       showError(e);
       setBusy(false);
     }
-  }, [issue.id, to, categoryId, hasCategory, onChanged, showError]);
+  }, [
+    issue.id,
+    to,
+    picker.categoryId,
+    picker.categoryHeadUid,
+    routeCategoryId,
+    note,
+    onChanged,
+    showError,
+  ]);
 
   const label =
-    to === "ROUTED"
-      ? "Route to maintenance head"
-      : hasCategory
-        ? "Send to category head"
-        : "Forward to category";
+    to === "ROUTED" ? "Route to maintenance head" : "Forward to category head";
 
   return (
     <div className="card flex flex-col gap-3">
       <p className="font-medium text-graphite">
         {to === "ROUTED"
           ? "Dispatch this approved issue to the maintenance head"
-          : "Send this job back to the category head for reassignment"}
+          : "Choose which category head should handle this issue"}
       </p>
-      {!hasCategory && to === "PENDING_ASSIGN" && (
-        <select className="input" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+      {to === "PENDING_ASSIGN" ? (
+        <>
+          <CategoryHeadPickerFields picker={picker} />
+          <input
+            className="input"
+            placeholder="Note for the category head (optional)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        </>
+      ) : (
+        <select className="input" value={routeCategoryId} onChange={(e) => setRouteCategoryId(e.target.value)}>
           <option value="">Choose category…</option>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
@@ -556,7 +563,12 @@ function ForwardPanel({
       )}
       <button
         className="btn btn-primary btn-sm self-start"
-        disabled={busy || (!hasCategory && !categoryId)}
+        disabled={
+          busy ||
+          (to === "PENDING_ASSIGN"
+            ? !picker.categoryId && !picker.categoryHeadUid
+            : !routeCategoryId)
+        }
         onClick={() => void forward()}
       >
         {busy ? "Sending…" : label}
