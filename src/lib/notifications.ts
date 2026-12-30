@@ -3,6 +3,7 @@ import "server-only";
 import { adminDb, adminApp } from "./firebaseAdmin";
 import { getMessaging } from "firebase-admin/messaging";
 import { escalationBand, escalationApprovers, escalationReviewerLabel } from "./escalationBand";
+import { DEPARTMENT_SCOPED_ROLES } from "./constants";
 import type { Issue, Role } from "./types";
 
 export interface NotificationInput {
@@ -74,11 +75,13 @@ export async function notifyMany(uids: string[], input: NotificationInput): Prom
 }
 
 /** Notify every active user holding one of the given roles, optionally
- *  scoped to a single college so cross-college accounts aren't notified. */
+ *  scoped to a single college and (for department-scoped roles) a single
+ *  department so users aren't notified of issues they can't access. */
 export async function notifyRole(
   roles: Role[],
   input: NotificationInput,
-  college?: string
+  college?: string,
+  department?: string
 ): Promise<void> {
   try {
     const snap = await adminDb()
@@ -92,6 +95,13 @@ export async function notifyRole(
         // Skip only when a college is requested and the user has a (different)
         // college — allows matching or empty (unset) accounts to receive it.
         if (college && data.college && data.college !== college) return false;
+        if (
+          department &&
+          DEPARTMENT_SCOPED_ROLES.includes(data.role as Role) &&
+          data.department &&
+          data.department !== department
+        )
+          return false;
         return true;
       })
       .map((d) => d.id);
@@ -125,7 +135,8 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
           body: `${issue.issueNo} validated with priority ${issue.priority}.`,
           link,
         },
-        issue.college
+        issue.college,
+        issue.department
       );
       break;
     case "ESCALATED": {
@@ -135,9 +146,8 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
       );
       // Exactly one band owner decides (priority alone — hazard flag does
       // not move the band): P1 → Principal (college-wide), P2 → HOD and
-      // P3–P5 → Dept Validator. Prefer department-scoped holders of the
-      // band role; fall back to all active holders in the college when the
-      // department has none so the notification is never dropped.
+      // P3–P5 → Dept Validator. HOD and Validator recipients are strictly
+      // filtered to the issue's own department.
       const band = escalationBand(issue.priority);
       const payload = {
         type: "escalation" as const,
@@ -153,32 +163,7 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
         );
       } else {
         const ownerRole: Role = band === "hod" ? "hod" : "validator";
-        void (async () => {
-          try {
-            const snap = await adminDb()
-              .collection("users")
-              .where("isActive", "==", true)
-              .get();
-            const candidates = snap.docs.filter((d) => {
-              const data = d.data();
-              if (data.role !== ownerRole) return false;
-              if (issue.college && data.college && data.college !== issue.college)
-                return false;
-              return true;
-            });
-            const deptMatched = issue.department
-              ? candidates.filter((d) => {
-                  const dept = d.data().department as string | undefined;
-                  return !dept || dept === issue.department;
-                })
-              : candidates;
-            const chosen = deptMatched.length ? deptMatched : candidates;
-            await notifyMany(chosen.map((d) => d.id), payload);
-          } catch (e) {
-            console.error("notify ESCALATED band owner failed", e);
-            await notifyRole([ownerRole], payload, issue.college);
-          }
-        })();
+        void notifyRole([ownerRole], payload, issue.college, issue.department);
       }
       break;
     }
@@ -238,7 +223,8 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
           body: `${issue.issueNo} routed to ${issue.routing?.categoryName || "team"}.`,
           link,
         },
-        issue.college
+        issue.college,
+        issue.department
       );
       /* Notify assigned staff directly */
       if (issue.routing?.staff?.length) {
@@ -277,7 +263,8 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
           body: `${issue.issueNo} hit a blocker — reassign from the queue.`,
           link,
         },
-        issue.college
+        issue.college,
+        issue.department
       );
       break;
     case "COMPLETED":
@@ -319,7 +306,8 @@ export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newSta
             body: `${issue.issueNo} closed with rating ${issue.feedback?.rating}/5.`,
             link,
           },
-          issue.college
+          issue.college,
+          issue.department
         );
       }
       break;

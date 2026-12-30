@@ -114,6 +114,21 @@ body {
   padding: var(--spacing-24);
 }
 
+/* Modal panel layout — beats unlayered .card padding and flex utilities. */
+.card.modal-panel {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+@media (max-width: 767.98px) {
+  .card.modal-panel {
+    max-height: calc(100dvh - 1.5rem);
+  }
+}
+
 /* Safety-hazard caution outlines on issue cards across every role's board.
    `.card` itself has no border (elevation is box-shadow), so set an explicit
    2px border with !important to beat Tailwind border/divide utilities. */
@@ -275,6 +290,32 @@ body {
 .input:disabled {
   background: var(--color-paper);
   color: var(--color-stone);
+}
+/* Search input with magnifier icon on the RIGHT. Uses two-class specificity
+   (0,2,0) so it beats the unlayered .input padding shorthand above and inside
+   mobile media queries, regardless of Tailwind's --spacing-* overrides. */
+.input.input-search {
+  padding-left: 14px;
+  padding-right: 40px;
+}
+.input.input-search::-webkit-search-cancel-button,
+.input.input-search::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search-input-icon {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--color-slate);
+}
+@media (max-width: 767.98px) {
+  .input.input-search {
+    padding-left: 12px;
+    padding-right: 38px;
+  }
 }
 
 .label {

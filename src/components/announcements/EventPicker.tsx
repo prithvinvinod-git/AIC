@@ -75,20 +75,21 @@ export default function EventPicker({ value, onChange }: EventPickerProps) {
 
             <div className="border-b border-silver px-5 py-3">
               <div className="flex items-center gap-2 rounded-xl border border-silver bg-paper px-3 py-2">
-                <Search className="h-4 w-4 shrink-0 text-slate" aria-hidden />
                 <input
                   type="text"
                   placeholder="Search events…"
-                  className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-slate"
+                  aria-label="Search events"
+                  className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-slate"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   autoFocus
                 />
                 {query && (
-                  <button type="button" onClick={() => setQuery("")} className="text-slate hover:text-ink">
+                  <button type="button" onClick={() => setQuery("")} className="shrink-0 text-slate hover:text-ink" aria-label="Clear event search">
                     <X className="h-3.5 w-3.5" aria-hidden />
                   </button>
                 )}
+                <Search className="h-4 w-4 shrink-0 text-slate" aria-hidden />
               </div>
             </div>
 

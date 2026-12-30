@@ -10,9 +10,14 @@ const FOCUSABLE =
  * first focusable element on open, and restores focus to the previously
  * focused element on close.
  */
-export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean) {
+export function useFocusTrap(
+  ref: RefObject<HTMLElement | null>,
+  active: boolean,
+  isActive?: () => boolean
+) {
   useEffect(() => {
     if (!active || !ref.current) return;
+    if (isActive && !isActive()) return;
     const container = ref.current;
     const previouslyFocused = document.activeElement as HTMLElement | null;
 
@@ -31,6 +36,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
+      if (isActive && !isActive()) return;
       const list = getFocusable();
       if (list.length === 0) return;
       const first = list[0];
@@ -52,5 +58,5 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       document.removeEventListener("keydown", onKey);
       previouslyFocused?.focus?.();
     };
-  }, [ref, active]);
+  }, [ref, active, isActive]);
 }

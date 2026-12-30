@@ -2,20 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireAuth, type AuthUser } from "@/lib/auth";
 import { json, handleError } from "@/lib/api";
+import { DEPARTMENT_SCOPED_ROLES } from "@/lib/constants";
 import type { Issue } from "@/lib/types";
 
 const db = adminDb();
 
-/** Detail-view read scope: anyone signed in may read issues within their own
- *  college (the shared IssueBoard and ESCALATED approval queues are already
- *  college-wide, and reporters are unrestricted). Restricting validator/HOD
- *  reads by department caused "Not allowed." when opening band notifications
- *  across departments — and again after approval moved the issue past
- *  ESCALATED. Write/transition scope stays department-enforced in
- *  actorScopeError (with the priority band-owner exception). */
+/** Detail-view scope, mirroring machine + list scoping: admins and reporters
+ *  (outside the workflow) are unrestricted; college-scoped staff are confined
+ *  to their own college; department-scoped roles (validator/hod) additionally
+ *  to their own department. */
 function canReadIssue(user: AuthUser, issue: Issue): boolean {
   if (user.role === "admin" || user.role === "reporter") return true;
   if (user.college && issue.college && user.college !== issue.college) return false;
+  if (
+    DEPARTMENT_SCOPED_ROLES.includes(user.role) &&
+    user.department &&
+    issue.department &&
+    user.department !== issue.department
+  )
+    return false;
   return true;
 }
 

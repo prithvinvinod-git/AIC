@@ -117,7 +117,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
               body: `${issueNo}: ${title}`,
               link: `/issues/${ref.id}`,
             },
-            issueData.college || undefined
+            issueData.college || undefined,
+            issueData.department || undefined
           ),
           incrementStatusCount("NEW"),
           incrementCategoryCount(cat.name),
@@ -222,6 +223,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     if (user.role === "reporter" || mine) {
       query = query.where("reporter.uid", "==", user.uid);
       if (user.college) query = query.where("college", "==", user.college);
+    } else if (user.role === "validator") {
+      query = query.where("college", "==", user.college || "");
+      if (user.department) query = query.where("department", "==", user.department);
     } else if (user.role === "maintenance_head") {
       query = query.where("routing.maintenanceHeadUid", "==", user.uid);
       if (user.college) query = query.where("college", "==", user.college);
@@ -268,43 +272,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       if (teamIds.length) query = query.where("routing.teamId", "in", teamIds);
       else return json({ issues: [] });
       if (user.college) query = query.where("college", "==", user.college);
-    } else if (user.role === "hod" || user.role === "principal" || user.role === "validator") {
+    } else if (user.role === "hod") {
       if (user.college) query = query.where("college", "==", user.college);
-      // HODs/validators normally see their department; but ESCALATED issues
-      // are owned by priority band (P1 → Principal, P2 → HOD, P3–P5 →
-      // Validator), so a band-owned escalation must still appear in the
-      // owner's Approvals panel even across departments. Fetch the department
-      // slice plus the college-wide ESCALATED slice, then merge by id.
-      if ((user.role === "hod" || user.role === "validator") && user.department) {
-        const [deptSnap, escSnap] = await Promise.all([
-          query
-            .where("department", "==", user.department)
-            .orderBy("createdAt", "desc")
-            .limit(100)
-            .get(),
-          db
-            .collection("issues")
-            .where("college", "==", user.college || "")
-            .where("status", "==", "ESCALATED")
-            .orderBy("createdAt", "desc")
-            .limit(100)
-            .get(),
-        ]);
-        const byId = new Map<string, Issue>();
-        for (const snap of [deptSnap, escSnap]) {
-          for (const d of snap.docs) {
-            const data = d.data();
-            if (!Array.isArray(data.requirements)) data.requirements = [];
-            delete data.trackingToken;
-            byId.set(d.id, { id: d.id, ...data } as Issue);
-          }
-        }
-        const issues = [...byId.values()]
-          .filter((i) => !status || status === "all" || i.status === status)
-          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
-          .slice(0, 100);
-        return json({ issues });
-      }
+      if (user.department) query = query.where("department", "==", user.department);
+    } else if (user.role === "principal") {
+      if (user.college) query = query.where("college", "==", user.college);
     }
 
     if (status && status !== "all") query = query.where("status", "==", status);

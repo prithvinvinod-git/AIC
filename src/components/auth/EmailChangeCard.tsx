@@ -19,8 +19,17 @@ import { useAuth } from "@/components/auth/AuthProvider";
  *    /confirm-email. That is deliberate: it stops anyone hijacking an account
  *    by pointing it at an inbox they control.
  */
-export default function EmailChangeCard() {
-  const { user } = useAuth();
+interface EmailChangeCardProps {
+  /** Render just the form content (no card chrome/heading) for embedding in a Modal. */
+  inModal?: boolean;
+  /** Called when the user closes the confirmation after a verification link is sent. */
+  onDone?: () => void;
+  /** Lets Google-only users jump straight to setting a password (which is required first). */
+  onRequestSetPassword?: () => void;
+}
+
+export default function EmailChangeCard({ inModal = false, onDone, onRequestSetPassword }: EmailChangeCardProps) {
+  const { user, claims } = useAuth();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,7 +37,9 @@ export default function EmailChangeCard() {
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   const hasPassword =
-    Boolean(user?.providerData.some((p) => p.providerId === "password")) && user?.email;
+    Boolean(
+      user?.providerData.some((p) => p.providerId === "password") || claims?.hasPassword
+    ) && Boolean(user?.email);
 
   const submit = useCallback(
     async (e: FormEvent) => {
@@ -86,46 +97,64 @@ export default function EmailChangeCard() {
     [user, current, next]
   );
 
-  return (
-    <div className="card">
-      <h2 className="font-display text-base font-semibold text-ink">Email address</h2>
-      <p className="mt-1 text-sm text-slate">
-        {user?.email ? (
-          <>
-            You sign in as <span className="font-medium text-ink">{user.email}</span>
-          </>
-        ) : (
-          "Set the address you sign in with."
-        )}
-      </p>
+  const content = (
+    <>
+      {inModal && (
+        <p className="text-sm text-slate">
+          {user?.email ? (
+            <>
+              You currently sign in as <span className="break-all font-medium text-ink">{user.email}</span>.
+              We&apos;ll email a verification link to your new address.
+            </>
+          ) : (
+            "Set the address you sign in with."
+          )}
+        </p>
+      )}
 
       {!hasPassword ? (
-        <p className="mt-4 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-          <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span>
-            This account signs in with Google, so there is no password to confirm the change
-            with. Set a password in Security first, then you can change your address here.
-          </span>
-        </p>
+        <div className={inModal ? "mt-4 flex flex-col gap-3" : "mt-4 flex flex-col gap-3"}>
+          <p className="flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <span>
+              This account signs in with Google, so there is no password to confirm the change
+              with. Set a password in Security first, then you can change your address here.
+            </span>
+          </p>
+          {onRequestSetPassword && (
+            <div className="flex justify-end">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onRequestSetPassword}>
+                Set a password first
+              </button>
+            </div>
+          )}
+        </div>
       ) : sentTo ? (
-        <div className="mt-4 flex flex-col gap-2">
+        <div className={`${inModal ? "mt-4" : "mt-4"} flex flex-col gap-3`}>
           <p className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">
-            Verification link sent to <span className="font-medium">{sentTo}</span>. Your
+            Verification link sent to <span className="font-medium break-all">{sentTo}</span>. Your
             address changes as soon as you open it.
           </p>
           <p className="text-xs text-slate">
             Nothing has changed yet. If it expires, come back here and try again.
           </p>
-          <button
-            type="button"
-            onClick={() => setSentTo(null)}
-            className="btn btn-secondary btn-sm self-start"
-          >
-            Use a different address
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setSentTo(null)}
+              className="btn btn-secondary btn-sm"
+            >
+              Use a different address
+            </button>
+            {inModal && onDone && (
+              <button type="button" onClick={onDone} className="btn btn-primary btn-sm">
+                Done
+              </button>
+            )}
+          </div>
         </div>
       ) : (
-        <form onSubmit={(e) => void submit(e)} className="mt-4 flex flex-col gap-3">
+        <form onSubmit={(e) => void submit(e)} className={`${inModal ? "mt-3" : "mt-4"} flex flex-col gap-3`}>
           <div>
             <label className="label" htmlFor="em-current">
               Current password
@@ -158,11 +187,31 @@ export default function EmailChangeCard() {
 
           {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
 
-          <button type="submit" disabled={busy} className="btn btn-brand self-start">
-            {busy ? "Sending…" : "Change email"}
-          </button>
+          <div className={inModal ? "flex justify-end pt-1" : ""}>
+            <button type="submit" disabled={busy} className="btn btn-brand">
+              {busy ? "Sending…" : "Change email"}
+            </button>
+          </div>
         </form>
       )}
+    </>
+  );
+
+  if (inModal) return <div>{content}</div>;
+
+  return (
+    <div className="card">
+      <h2 className="font-display text-base font-semibold text-ink">Email address</h2>
+      <p className="mt-1 text-sm text-slate">
+        {user?.email ? (
+          <>
+            You sign in as <span className="font-medium text-ink">{user.email}</span>
+          </>
+        ) : (
+          "Set the address you sign in with."
+        )}
+      </p>
+      {content}
     </div>
   );
 }

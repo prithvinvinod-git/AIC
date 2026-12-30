@@ -245,15 +245,15 @@ export default function IssueHistoryPage() {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate" aria-hidden />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by title…"
             aria-label="Search issues by title"
-            className="input pl-9"
+            className="input input-search"
           />
+          <Search className="search-input-icon h-4 w-4" aria-hidden />
         </div>
         {loading && (
           <span className="inline-flex items-center gap-2 text-xs text-slate" role="status" aria-live="polite">

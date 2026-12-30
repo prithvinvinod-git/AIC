@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bell, Moon, Sun } from "lucide-react";
+import { ArrowLeft, Bell, KeyRound, Mail, Moon, Sun } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useTheme } from "@/components/ThemeProvider";
 import PasswordChangeCard from "@/components/auth/PasswordChangeCard";
 import EmailChangeCard from "@/components/auth/EmailChangeCard";
+import PasswordSetupModal from "@/components/auth/PasswordSetupModal";
+import { Modal } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/clientApi";
 import { ROLE_LABEL, CATEGORY_SCOPED_ROLES } from "@/lib/constants";
 import type { Role } from "@/lib/types";
@@ -65,14 +68,19 @@ function Toggle({
 }
 
 export default function SettingsPage() {
-  const { user, claims, ready } = useAuth();
+  const { user, claims, ready, refreshClaims } = useAuth();
   const router = useRouter();
+  const { show: showToast } = useToast();
   const { dark: darkMode, toggle: toggleDarkMode } = useTheme();
   const [settings, setSettings] = useState<SettingsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(soundEnabled);
   const [push, setPush] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const setupFromEmailRef = useRef(false);
   const pushSupported = isPushSupported();
 
   useEffect(() => {
@@ -151,8 +159,51 @@ export default function SettingsPage() {
     []
   );
 
+  const closePasswordModal = useCallback(() => setPasswordOpen(false), []);
+  const closeEmailModal = useCallback(() => setEmailOpen(false), []);
+  const handlePasswordChanged = useCallback(() => {
+    setPasswordOpen(false);
+    showToast({
+      title: "Password updated",
+      message: "Your sign-in password has been changed.",
+      type: "success",
+    });
+  }, [showToast]);
+
+  // Google-only user who tried to change email: set a password first, then return to email.
+  const openSetupFromEmail = useCallback(() => {
+    setupFromEmailRef.current = true;
+    setEmailOpen(false);
+    setSetupOpen(true);
+  }, []);
+
+  const closeSetup = useCallback(() => {
+    setSetupOpen(false);
+    if (setupFromEmailRef.current) {
+      setupFromEmailRef.current = false;
+      setEmailOpen(true);
+    }
+  }, []);
+
+  const completeSetup = useCallback(() => {
+    const returnToEmail = setupFromEmailRef.current;
+    setupFromEmailRef.current = false;
+    setSetupOpen(false);
+    void refreshClaims(true);
+    showToast({
+      title: "Password set",
+      message: "You can now also sign in with your email and password.",
+      type: "success",
+    });
+    if (returnToEmail) setEmailOpen(true);
+  }, [refreshClaims, showToast]);
+
   if (!ready) return <Loading label="Loading settings…" />;
   if (!user || !claims) return null;
+
+  const hasPassword = Boolean(
+    claims.hasPassword || user.providerData.some((p) => p.providerId === "password")
+  );
 
   const isCategoryRole = (CATEGORY_SCOPED_ROLES as Role[]).includes(claims.role as Role);
   const rows: [string, string][] = [
@@ -235,9 +286,59 @@ export default function SettingsPage() {
         {error && <p className="mt-4 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
       </div>
 
-      <PasswordChangeCard />
+      <div className="card">
+        <h2 className="font-display text-base font-semibold text-ink">Security</h2>
+        <p className="mt-1 text-sm text-slate">Manage how you sign in to your account.</p>
+        <div className="mt-4 divide-y divide-silver">
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-sm font-medium text-graphite">
+                <KeyRound className="h-3.5 w-3.5 shrink-0 text-slate" aria-hidden />
+                Password
+              </p>
+              <p className="mt-0.5 text-xs text-slate">
+                {hasPassword
+                  ? "Change the password you use to sign in."
+                  : "Google sign-in — add a password to also use email."}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm shrink-0"
+              onClick={() => (hasPassword ? setPasswordOpen(true) : setSetupOpen(true))}
+            >
+              {hasPassword ? "Change password" : "Set a password"}
+            </button>
+          </div>
 
-      <EmailChangeCard />
+          <div className="flex items-center justify-between gap-3 py-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 text-sm font-medium text-graphite">
+                <Mail className="h-3.5 w-3.5 shrink-0 text-slate" aria-hidden />
+                Email address
+              </p>
+              <p className="mt-0.5 break-all text-xs text-slate">{user.email || "No email address on file"}</p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm shrink-0"
+              onClick={() => setEmailOpen(true)}
+            >
+              Change email
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <Modal open={passwordOpen} onClose={closePasswordModal} title="Change password">
+        <PasswordChangeCard inModal onDone={handlePasswordChanged} />
+      </Modal>
+
+      <Modal open={emailOpen} onClose={closeEmailModal} title="Change email address">
+        <EmailChangeCard inModal onDone={closeEmailModal} onRequestSetPassword={openSetupFromEmail} />
+      </Modal>
+
+      <PasswordSetupModal open={setupOpen} onComplete={completeSetup} onClose={closeSetup} />
 
       <div className="card">
         <h2 className="font-display text-base font-semibold text-ink">Appearance</h2>

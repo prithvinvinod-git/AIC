@@ -3,7 +3,7 @@ import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { json, parseBody, handleError } from "@/lib/api";
 import { requireUserManager, assertMayManageRole } from "@/lib/auth";
 import { clientIp, isRateLimited } from "@/lib/rateLimit";
-import { adminUserCreateSchema, adminUserSchema } from "@/lib/schemas";
+import { adminUserCreateSchema, adminUserUpdateSchema } from "@/lib/schemas";
 import { CATEGORY_SCOPED_ROLES, DEPARTMENT_SCOPED_ROLES, isValidDepartment } from "@/lib/constants";
 import { invalidateServerCache } from "@/lib/serverCache";
 import { capitalizeName } from "@/lib/format";
@@ -147,7 +147,7 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
         { status: 429, headers: { "Retry-After": "60" } }
       );
     }
-    const body = await parseBody(req, adminUserSchema.partial());
+    const body = await parseBody(req, adminUserUpdateSchema);
     if (!body.uid) return json({ error: "uid is required." }, 400);
 
     // Reject an attempted promotion to admin before any user lookup or write.

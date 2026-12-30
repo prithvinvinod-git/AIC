@@ -20,7 +20,16 @@ import { api } from "@/lib/clientApi";
  * flow is: re-authenticate with the current password, then update. Without
  * the re-auth step the call fails with `auth/requires-recent-login`.
  */
-export default function PasswordChangeCard() {
+interface PasswordChangeCardProps {
+  /** Render just the form content (no card chrome/heading) for embedding in a Modal. */
+  inModal?: boolean;
+  /** Called after the password has been successfully updated. */
+  onDone?: () => void;
+  /** When provided, Google-only accounts call this instead of opening a nested setup modal. */
+  onRequestSetPassword?: () => void;
+}
+
+export default function PasswordChangeCard({ inModal = false, onDone, onRequestSetPassword }: PasswordChangeCardProps) {
   const { user, claims, refreshClaims } = useAuth();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -70,6 +79,7 @@ export default function PasswordChangeCard() {
         setNext("");
         setConfirm("");
         setDone(true);
+        onDone?.();
       } catch (err) {
         const msg = err instanceof Error ? err.message : "";
         if (
@@ -89,20 +99,19 @@ export default function PasswordChangeCard() {
         setBusy(false);
       }
     },
-    [user, current, next, confirm, refreshClaims]
+    [user, current, next, confirm, refreshClaims, onDone]
   );
 
-  return (
-    <div className="card">
-      <h2 className="font-display text-base font-semibold text-ink">Security</h2>
-      <p className="mt-1 text-sm text-slate">
-        {hasPassword
-          ? "Change the password you use to sign in."
-          : "Your account signs in with Google. Add a password so you can also sign in with your email."}
-      </p>
+  const subtitle = hasPassword
+    ? "Change the password you use to sign in."
+    : "Your account signs in with Google. Add a password so you can also sign in with your email.";
+
+  const content = (
+    <>
+      {inModal && <p className="text-sm text-slate">{subtitle}</p>}
 
       {hasPassword ? (
-        <form onSubmit={(e) => void submit(e)} className="mt-4 flex flex-col gap-3">
+        <form onSubmit={(e) => void submit(e)} className={`${inModal ? "mt-3" : "mt-4"} flex flex-col gap-3`}>
           <div>
             <label className="label" htmlFor="pw-current">
               Current password
@@ -154,28 +163,46 @@ export default function PasswordChangeCard() {
             <p className="rounded-lg bg-success-soft px-3 py-2 text-sm text-success">Password updated.</p>
           )}
 
-          <button type="submit" disabled={busy} className="btn btn-brand self-start">
-            {busy ? "Updating…" : "Change password"}
-          </button>
+          <div className={inModal ? "flex justify-end pt-1" : ""}>
+            <button type="submit" disabled={busy} className="btn btn-brand">
+              {busy ? "Updating…" : "Change password"}
+            </button>
+          </div>
         </form>
       ) : (
-        <button
-          type="button"
-          onClick={() => setSetupOpen(true)}
-          className="btn btn-secondary btn-sm mt-4"
-        >
-          <KeyRound className="h-3.5 w-3.5" aria-hidden />
-          Set a password
-        </button>
+        <div className={inModal ? "mt-4 flex justify-end" : ""}>
+          <button
+            type="button"
+            onClick={() => (onRequestSetPassword ? onRequestSetPassword() : setSetupOpen(true))}
+            className={`btn ${inModal ? "btn-primary" : "btn-secondary btn-sm mt-4"}`}
+          >
+            <KeyRound className="h-3.5 w-3.5" aria-hidden />
+            Set a password
+          </button>
+        </div>
       )}
 
-      <PasswordSetupModal
-        open={setupOpen}
-        onComplete={() => {
-          setSetupOpen(false);
-          void refreshClaims(true);
-        }}
-      />
+      {!onRequestSetPassword && (
+        <PasswordSetupModal
+          open={setupOpen}
+          onComplete={() => {
+            setSetupOpen(false);
+            void refreshClaims(true);
+            onDone?.();
+          }}
+          onClose={inModal ? () => setSetupOpen(false) : undefined}
+        />
+      )}
+    </>
+  );
+
+  if (inModal) return <div>{content}</div>;
+
+  return (
+    <div className="card">
+      <h2 className="font-display text-base font-semibold text-ink">Security</h2>
+      <p className="mt-1 text-sm text-slate">{subtitle}</p>
+      {content}
     </div>
   );
 }

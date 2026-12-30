@@ -140,6 +140,51 @@ export const categorySchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+/** Default-free partial schemas for PATCH: `.partial()` on a schema with
+ *  `.default(...)` re-injects those defaults on omitted keys (e.g. PATCHing
+ *  `{ isActive: false }` on a team also injected `members: []` and wiped its
+ *  roster, and PATCHing `{ headUid: "" }` injected `isActive: true`). */
+export const categoryUpdateSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  headUid: z.string().optional(),
+  defaultTeamId: z.string().optional(),
+  slaResponseHours: z.number().min(0).optional(),
+  slaResolutionHours: z.number().min(0).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const teamUpdateSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  categoryId: z.string().min(1).optional(),
+  members: z.array(z.string()).optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const adminUserUpdateSchema = z.object({
+  uid: z.string().optional(),
+  name: z.string().min(1).optional(),
+  email: z.string().email().or(z.literal("")).optional(),
+  password: z.string().min(6).optional(),
+  role: z
+    .enum(["reporter", "validator", "hod", "principal", "maintenance_head", "category_head", "maintenance", "purchase", "admin"])
+    .optional(),
+  portal: z
+    .enum(["reporter", "validator", "hod", "principal", "maintenance_head", "category_head", "maintenance", "purchase", "admin"])
+    .optional(),
+  college: z
+    .string()
+    .trim()
+    .min(1, "College is required")
+    .refine((c) => isValidCollege(c), "That college isn't one of the configured campus colleges.")
+    .optional(),
+  department: z.string().optional(),
+  categoryId: z.string().optional(),
+  phone: z.string().optional(),
+  requiresEmailVerification: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
 export const configSchema = z.object({
   feedbackGraceHours: z.number().min(1).max(24 * 14).optional(),
   assignmentMode: z.enum(["claim", "assign"]).optional(),

@@ -5,6 +5,7 @@ import { adminDb } from "../firebaseAdmin";
 import { escalateForSafety } from "../issueMachine";
 import { notifyMany } from "../notifications";
 import { aiEnabled, getGenkit, triageModelChain } from "./genkit";
+import { detectHazardsInText, hazardLabels, sanitizeTriageHazards } from "./safetyHazards";
 
 export interface TriageResult {
   category: string;
@@ -102,20 +103,20 @@ const CATEGORIES = ["Electrical", "Plumbing", "HouseKeeping", "General", "IT"];
 const KEYWORDS: Record<string, { words: string[]; priority: number }> = {
   Electrical: {
     words: [
-      "power", "light", "bulb", "tube", "socket", "switch", "fan", "ac ",
-      "air condition", "wiring", "short circuit", "current", "tripping",
-      "voltage", "inverter", "generator", "cable", "charger", "led", "wiring",
-      "breaker", "fuse", "plug", "electric",
+      "power", "light", "bulb", "tube light", "socket", "switch", "fan", "ac",
+      "air conditioning", "air conditioner", "wiring", "short circuit",
+      "tripping", "voltage", "inverter", "generator", "cable", "led",
+      "breaker", "fuse", "plug", "electric", "electrical",
     ],
-    priority: 2,
+    priority: 3,
   },
   Plumbing: {
     words: [
       "water", "leak", "leaking", "pipe", "tap", "toilet", "flush", "drain",
-      "sewer", "sink", "washbasin", "damp", "moisture", "overflow", "faucet",
-      "clogged", "clog", "pipeline", "cistern", "geyser", "bathroom",
+      "sewer", "sewage", "sink", "washbasin", "damp", "moisture", "overflow",
+      "faucet", "clogged", "clog", "pipeline", "cistern", "geyser", "bathroom",
     ],
-    priority: 2,
+    priority: 3,
   },
   HouseKeeping: {
     words: [
@@ -129,8 +130,8 @@ const KEYWORDS: Record<string, { words: string[]; priority: number }> = {
     words: [
       "computer", "laptop", "internet", "wifi", "wi-fi", "network", "printer",
       "projector", "display", "server", "password", "software", "mouse",
-      "keyboard", "email", "login", "system", "screen", "pc ", "monitor",
-      "lan", "router",
+      "keyboard", "email", "login", "system", "screen", "pc", "monitor",
+      "lan", "router", "ethernet",
     ],
     priority: 3,
   },
@@ -144,20 +145,9 @@ const KEYWORDS: Record<string, { words: string[]; priority: number }> = {
   },
 };
 
-const SAFETY_WORDS: { word: string; flag: string }[] = [
-  { word: "fire", flag: "Fire hazard" },
-  { word: "smoke", flag: "Fire hazard" },
-  { word: "smoking", flag: "Fire hazard" },
-  { word: "gas", flag: "Gas leak risk" },
-  { word: "electric", flag: "Electrical hazard" },
-  { word: "wire", flag: "Electrical hazard" },
-  { word: "water logging", flag: "Slip/water damage risk" },
-  { word: "flood", flag: "Water damage risk" },
-  { word: "leak", flag: "Water damage risk" },
-  { word: "exposed", flag: "Safety hazard" },
-  { word: "sharp", flag: "Injury risk" },
-  { word: "fall", flag: "Injury risk" },
-];
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 export function fallbackTriage(description: string, hasImage = false): TriageResult {
   const spam = spamCheck(description);
@@ -177,33 +167,59 @@ export function fallbackTriage(description: string, hasImage = false): TriageRes
 
   let category = "General";
   let priority = 3;
+  let bestCategoryPriority = Infinity;
   const matched: string[] = [];
 
   for (const [cat, cfg] of Object.entries(KEYWORDS)) {
-    for (const w of cfg.words) {
-      if (text.includes(w)) {
-        matched.push(w);
-        if (priority > cfg.priority) priority = cfg.priority;
-        category = cat;
-        break;
-      }
+    const hit = cfg.words.find((w) => new RegExp(`\\b${escapeRegExp(w)}\\b`).test(text));
+    if (!hit) continue;
+    matched.push(hit);
+    // Choose the most specific/urgent matching category: lower base priority
+    // wins, and a specific category always beats the generic General bucket.
+    if (
+      cfg.priority < bestCategoryPriority ||
+      (cfg.priority === bestCategoryPriority && cat !== "General" && category === "General")
+    ) {
+      bestCategoryPriority = cfg.priority;
+      category = cat;
+      priority = cfg.priority;
     }
   }
 
-  const safetyFlags = SAFETY_WORDS.filter((s) => text.includes(s.word)).map((s) => s.flag);
-  if (safetyFlags.some((f) => /fire|gas|electric/i.test(f))) priority = Math.min(priority, 1);
-  else if (safetyFlags.length) priority = Math.min(priority, 2);
+  const kinds = detectHazardsInText(description);
+  // Hazard-specific routing overrides for clear hazard types so the right
+  // trade (Electrical / Plumbing) gets the ticket even with unusual wording.
+  if (kinds.includes("electrical")) {
+    category = "Electrical";
+    priority = 3;
+  } else if (kinds.includes("gas") || kinds.includes("flooding")) {
+    category = "Plumbing";
+    priority = 3;
+  }
 
-  if (/urgent|immediately|emergency|danger|critical|can't use|cannot use|completely/.test(text)) {
-    priority = Math.min(priority, 2);
+  const safetyFlags = hazardLabels(kinds);
+  if (kinds.length) {
+    priority = 1; // sanitizeTriageHazards below assigns exact P1/P2 per hazard kind
+  } else {
+    if (/urgent|immediately|emergency|danger|critical|can't use|cannot use|completely/.test(text)) {
+      priority = Math.min(priority, 2);
+    }
+    if (/minor|cosmetic|slight|small|little|aesthetic|stain/.test(text)) {
+      priority = Math.max(priority, 4);
+    }
   }
-  if (/minor|cosmetic|slight|small|little|aesthetic|stain/.test(text)) {
-    priority = Math.max(priority, 4);
-  }
+
+  const clean = sanitizeTriageHazards({
+    description,
+    suggestedPriority: priority,
+    modelFlags: [],
+    isSpam: false,
+  });
+  priority = clean.suggestedPriority;
 
   const reasons: string[] = [];
   if (matched.length) reasons.push(`Matches "${matched[0]}" → ${category}`);
-  if (safetyFlags.length) reasons.push(`Detected: ${safetyFlags.join(", ")}`);
+  if (clean.safetyFlags.length) reasons.push(`Safety hazard detected: ${clean.safetyFlags.join(", ")}`);
   reasons.push(`Rated P${priority} — ${priority <= 2 ? "requires fast response" : "routine maintenance"}`);
 
   return {
@@ -265,11 +281,30 @@ export async function triageFlow(
       const res = await ai.generate({
         model,
         system: `You are a campus maintenance triage assistant. Map the issue to exactly ONE category from: ${allowed.join(", ")}.
-Priority: 1 = critical (safety/water/electrical hazard), 5 = cosmetic.
 
-First decide if the submission is SPAM: test/placeholder messages, keyboard mashing, gibberish, incoherent text, off-topic advertising or promotions, or content with no real maintenance request. If it is spam, set isSpam=true, add a short explanation to spamReasons, set suggestedPriority=5, and still pick the closest category for filing.
+First decide if the submission is SPAM: test/placeholder messages, keyboard mashing, gibberish, incoherent text, off-topic advertising or promotions, or content with no real maintenance request. If it is spam, set isSpam=true, add a short explanation to spamReasons, set suggestedPriority=5, set safetyFlags=[], and still pick the closest category for filing.
 
-If a photo is provided, inspect it carefully and describe in photoSummary what you actually see: the object(s), damage, condition and surroundings. Compare the photo with the text description and set photoQuality to exactly one of: "relevant" (photo shows the reported issue), "irrelevant" (unrelated to the report — e.g. a screenshot, face/selfie, document or text-only image), "low_quality" (blurry, dark, cut-off or unreadable), or "mismatch" (photo shows something other than what the text describes). Also detect visible hazards (fire, smoke, exposed wiring, gas cylinders, water near electrical equipment, sharp objects, structural damage) and list them in safetyFlags.
+If a photo is provided, inspect it carefully and describe in photoSummary what you actually see: the object(s), damage, condition and surroundings. Judge the situation contextually from BOTH the photo and the written description together — never ignore either one, and check whether they agree or contradict each other. Set photoQuality to exactly one of: "relevant" (photo shows the reported issue), "irrelevant" (unrelated to the report — e.g. a screenshot, face/selfie, document or text-only image), "low_quality" (blurry, dark, cut-off or unreadable), or "mismatch" (photo shows something other than what the text describes).
+
+SAFETY FLAGS (safetyFlags) — BE EXTREMELY STRICT AND HIGH-PRECISION:
+safetyFlags is ONLY for genuine, immediate safety hazards that endanger people. Non-empty safetyFlags triggers automatic emergency escalation, red hazard borders, and safety banners, so false positives are harmful.
+Allowed hazards ONLY (use clear specific wording):
+1. Fire hazard: visible flames, active fire, smoke coming from equipment/building, burning smell from wiring/appliances. NOT fire extinguishers, fire alarms, fire exits, smoke detectors, or someone smoking a cigarette.
+2. Gas leak risk: actual gas smell/odour, hissing gas pipe or cylinder, confirmed gas leak. NOT a gas stove/burner not working or a gas cylinder merely present with no leak.
+3. Electrical hazard: exposed/bare/live wires, sparks or sparking from sockets/wires/panels, electric shock reports, short circuit burning, water entering or near switchboards/electrical panels/sockets. NOT a broken LAN/ethernet/data cable, dead tube light, non-working fan, or ordinary electrical repair with no exposed live parts.
+4. Falling ceiling / structural collapse risk: ceiling plaster or slabs falling/crumbling/detached, ceiling or roof sagging/bulging/about to collapse, hanging loose ceiling tiles above people. NOT peeling paint, hairline cracks, or a broken ceiling fan.
+5. Sharp protruding metal hazard: sharp metal rods, rebar, steel bars or jagged metal sheets jutting out/protruding/pointing into walkways or at body height where someone can be cut or impaled. NOT a broken chair, wobbly chair leg, wooden splinter, or merely sharp furniture edge.
+6. Dangerous leak / flooding risk: burst pipe gushing water, flooding/waterlogging of corridors/rooms/stairs, sewage overflow, heavy water leak spreading across floors. NOT a minor dripping tap, small sink drip, minor seepage/damp wall, or water stain.
+
+NEVER put generic labels like "Injury risk", "Safety hazard", "Water damage risk", or "Slip risk" in safetyFlags — list the specific hazard from the 6 categories above, or leave safetyFlags=[] when none apply. When in doubt whether something is a minor maintenance fault vs a true danger, prefer routine maintenance (safetyFlags=[]) unless the danger is clear.
+
+Priority guidance:
+- 1 = critical life-safety emergency: fire, gas leak, electrical shock/live wiring/sparks hazard, or collapsing/falling ceiling (must match a safetyFlag).
+- 2 = urgent high-impact non-emergency or dangerous leak/sharp metal hazard (must match a safetyFlag for sharp-metal/flooding, otherwise non-hazard urgent repair).
+- 3 = standard maintenance repair: broken chair, wobbly desk, non-working light/fan/AC, plumbing fault without flooding, minor leak/drip (use 4 if explicitly minor).
+- 4 = minor / low-impact maintenance issue (minor drip, small crack, loose handle).
+- 5 = cosmetic or spam (peeling paint, aesthetic stain, spam).
+Never assign priority 1 to a broken chair, furniture fault, or minor leak; never assign priority 1 when safetyFlags is empty.
 
 If no photo is provided, omit photoSummary and photoQuality. Return ONLY structured JSON.`,
         prompt: promptParts,
@@ -284,9 +319,26 @@ If no photo is provided, omit photoSummary and photoQuality. Return ONLY structu
       const spamReasons = [...heur.reasons, ...(out.spamReasons || [])];
 
       if (out.category) {
+        const clean = sanitizeTriageHazards({
+          description: input.description,
+          suggestedPriority: out.suggestedPriority,
+          modelFlags: out.safetyFlags,
+          photoSummary: out.photoSummary,
+          photoQuality: out.photoQuality,
+          isSpam: spam,
+        });
+        const reasons = [...(out.reasons || [])];
+        if (!spam && (out.safetyFlags?.length || 0) > 0 && clean.safetyFlags.length === 0) {
+          reasons.push("Safety review: no immediate safety hazard confirmed — routed as routine maintenance");
+        }
+        if (clean.safetyFlags.length) {
+          reasons.push(`Safety hazard confirmed: ${clean.safetyFlags.join(", ")}`);
+        }
         return {
           ...out,
-          suggestedPriority: spam ? 5 : out.suggestedPriority,
+          safetyFlags: clean.safetyFlags,
+          suggestedPriority: clean.suggestedPriority,
+          reasons,
           isSpam: spam,
           spamReasons,
           modelUsed: model,

@@ -1,26 +1,52 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ShieldCheck, X } from "lucide-react";
 import { updatePassword } from "firebase/auth";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { isTopModal, pushModal, removeModal } from "@/lib/modalStack";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/clientApi";
 
 interface PasswordSetupModalProps {
   open: boolean;
   onComplete: () => void;
+  /** When provided (voluntary setup from Settings), the dialog can be dismissed
+   *  via the close button, Escape key, or backdrop click. Omitted for forced setup. */
+  onClose?: () => void;
 }
 
-export default function PasswordSetupModal({ open, onComplete }: PasswordSetupModalProps) {
+export default function PasswordSetupModal({ open, onComplete, onClose }: PasswordSetupModalProps) {
   const { user, refreshClaims } = useAuth();
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [modalId] = useState(() => Symbol("password-setup-modal"));
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useFocusTrap(dialogRef, open);
+  const checkTop = useCallback(() => isTopModal(modalId), [modalId]);
+  useFocusTrap(dialogRef, open, checkTop);
+
+  useEffect(() => {
+    if (!open) return;
+    pushModal(modalId);
+    return () => removeModal(modalId);
+  }, [open, modalId]);
+
+  useEffect(() => {
+    if (!open || !onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isTopModal(modalId)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!busy) onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, onClose, busy, modalId]);
 
   const submit = useCallback(
     async (e: React.FormEvent) => {
@@ -47,7 +73,9 @@ export default function PasswordSetupModal({ open, onComplete }: PasswordSetupMo
           method: "PATCH",
           body: JSON.stringify({ hasPassword: true }),
         });
-        await refreshClaims();
+        await refreshClaims(true);
+        setPassword("");
+        setConfirm("");
         onComplete();
       } catch (err) {
         const msg = err instanceof Error ? err.message : "";
@@ -64,18 +92,33 @@ export default function PasswordSetupModal({ open, onComplete }: PasswordSetupMo
     [password, confirm, user, refreshClaims, onComplete]
   );
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Set your password"
       ref={dialogRef}
     >
-      <div className="animate-overlay-in absolute inset-0 bg-black/50 backdrop-blur-sm dark:bg-black/70" aria-hidden />
-      <div className="animate-panel-in card relative w-full max-w-sm">
+      <div
+        className="animate-overlay-in fixed inset-0 bg-black/50 backdrop-blur-sm dark:bg-black/70"
+        onClick={onClose && !busy ? onClose : undefined}
+        aria-hidden
+      />
+      <div className="animate-panel-in card relative max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto max-md:p-5">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            aria-label="Close"
+            className="btn btn-ghost btn-sm absolute right-3 top-3"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        )}
         <div className="flex flex-col items-center text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-accent-soft">
             <ShieldCheck className="h-7 w-7 text-accent" />
@@ -128,6 +171,7 @@ export default function PasswordSetupModal({ open, onComplete }: PasswordSetupMo
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

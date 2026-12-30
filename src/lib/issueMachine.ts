@@ -2,9 +2,9 @@ import "server-only";
 
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { adminDb } from "./firebaseAdmin";
-import { DEFAULT_CONFIG } from "./constants";
+import { DEFAULT_CONFIG, DEPARTMENT_SCOPED_ROLES } from "./constants";
 import { canApproveEscalation, escalationBand, escalationReviewerLabel } from "./escalationBand";
-import { notify, notifyMany, notifyRole } from "./notifications";
+import { notify, notifyRole } from "./notifications";
 import { isHazardIssue } from "./hazard";
 import { serverCached } from "./serverCache";
 import type {
@@ -414,10 +414,10 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
 
 /**
  * Cross-tenant guard: a college-scoped staff member may only act on issues
- * from their own college; validator/hod additionally must match the issue's
- * department. `admin` and `reporter` (who only act on their own tickets via
- * W-2 ownership) are exempt. Empty scope on the actor = unrestricted, which
- * keeps admin-backfilled accounts and legacy demo data working.
+ * from their own college; department-scoped roles (validator/hod) additionally
+ * must match the issue's department. `admin` and `reporter` (who only act on
+ * their own tickets via W-2 ownership) are exempt. Empty scope on the actor =
+ * unrestricted, which keeps admin-backfilled accounts and legacy demo data working.
  */
 function actorScopeError(issue: Issue, actor: Actor): string | null {
   if (actor.role === "admin" || actor.role === "reporter") return null;
@@ -426,20 +426,12 @@ function actorScopeError(issue: Issue, actor: Actor): string | null {
     return "This issue belongs to another college.";
   }
   if (
-    (actor.role === "validator" || actor.role === "hod") &&
+    DEPARTMENT_SCOPED_ROLES.includes(actor.role) &&
     actor.department &&
     issue.department &&
     actor.department !== issue.department
   ) {
-    // Exception: the severity band owns an ESCALATED issue across
-    // departments (P1 → Principal, P2 → HOD, P3–P5 → Validator). The band's
-    // approver must be able to decide it even when the issue was filed under
-    // another department; otherwise a band notification would be tagged for
-    // them yet unreachable. College scope above still applies.
-    const isBandOwner =
-      issue.status === "ESCALATED" &&
-      canApproveEscalation(actor.role, issue.priority);
-    if (!isBandOwner) return "This issue belongs to another department.";
+    return "This issue belongs to another department.";
   }
   return null;
 }
@@ -1046,35 +1038,13 @@ export async function escalateForSafety(
       updated.college
     );
   } else {
-    // Department-scoped band owner (HOD for P2, Validator for P3–P5): prefer
-    // HODs/validators of the issue's department, falling back to all active
-    // holders of that role in the college when no department-specific account
-    // exists so a safety alert is never dropped.
+    // Department-scoped band owner (HOD for P2, Validator for P3–P5): notify
+    // ONLY holders of that role in the issue's own department (plus college
+    // admins), never HODs/validators of other departments — their transition
+    // scope (actorScopeError) is confined to their own department.
     const ownerRole: Role = band === "hod" ? "hod" : "validator";
-    try {
-      const usersSnap = await db
-        .collection("users")
-        .where("isActive", "==", true)
-        .get();
-      const candidates = usersSnap.docs.filter((d) => {
-        const data = d.data();
-        if (data.role !== ownerRole) return false;
-        if (updated.college && data.college && data.college !== updated.college) return false;
-        return true;
-      });
-      const deptMatched = updated.department
-        ? candidates.filter((d) => {
-            const dept = d.data().department as string | undefined;
-            return !dept || dept === updated.department;
-          })
-        : candidates;
-      const chosen = deptMatched.length ? deptMatched : candidates;
-      await notifyMany(chosen.map((d) => d.id), payload);
-      await notifyRole(["admin"], payload, updated.college);
-    } catch (e) {
-      console.error("escalateForSafety band owner notify failed", e);
-      await notifyRole([ownerRole, "admin"], payload, updated.college);
-    }
+    await notifyRole([ownerRole], payload, updated.college, updated.department);
+    await notifyRole(["admin"], payload, updated.college);
   }
   if (updated.reporter?.uid) {
     await notify(updated.reporter.uid, {
