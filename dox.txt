@@ -28,7 +28,7 @@ Live website: https://servox-phi.vercel.app
 - **Departments:** Each college has its own real list of departments (for example, Engineering has Computer Science, Electronics & Communication, Electrical, Mechanical, Civil; Medical has Anatomy, Physiology, General Medicine, etc.).
 - **Buildings and Floors:** When reporting an issue, the user picks a building and floor from lists suited to their college (Engineering has labs, workshops, classrooms, auditorium, etc.).
 - **Categories:** Jobs are grouped by trade/type — for example Electrical, Plumbing, HouseKeeping, General, IT (admins can add or edit categories).
-- **Who sees what:** Staff only act on complaints from **their own college**. Validators and HODs also only act on complaints from **their own department**.
+- **Who sees what:** Staff only act on complaints from **their own college**. Validators and HODs also only act on complaints from **their own department** — with one exception: when a ticket is in `ESCALATED` status, its designated band approver (Principal for P1/hazards, HOD for P2) can decide it across departments within that same college.
 
 ---
 
@@ -103,7 +103,11 @@ Imagine a ceiling fan sparks in a classroom in Engineering College:
 - **Critical/High issue approvals (Escalations):**
   - **P1 (Critical)** → **Principal** approves (Admin can also override).
   - **P2 (High)** → **HOD** approves (Admin can also override).
-  - P3–P5 don't need leadership approval — they go straight to the Maintenance Head after validation.
+  - **Safety hazards (fire, exposed wires, gas, etc. flagged by AI safety flags):** Never left to a department validator — they always go to leadership:
+    - **P1 hazards** (or hazards with priority not yet set) → **Principal**.
+    - **P2 hazards** → **HOD**. (Safety escalation enforces a severity floor of P2 — hazards are set to P2 unless already P1, never less severe.)
+    - Only that band owner (plus Admin) is notified, and they can approve/reject the escalated hazard **even if it was filed under a different department** within the same college.
+  - Regular P3–P5 don't need leadership approval — they go straight to the Maintenance Head after validation.
 - **Material / purchase approvals (spending money):**
   - Purchase Team sets a unit price and approves directly **up to the purchase limit** (default **₹5,000**, editable by Admin).
   - **Above the limit**, it automatically goes to a **senior approval queue** for **HOD, Principal, or Admin** (who use senior-approve or senior-reject).

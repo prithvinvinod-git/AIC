@@ -33,7 +33,7 @@ Everything listed here is live in the code — nothing here is just a future pla
 - **College-specific location pickers:** Building and floor dropdowns change based on the chosen college (Engineering has Lab, Workshop, Classroom, Seminar Hall, etc.).
 - **One college per account:** Admin-managed accounts always belong to exactly one college.
 - **College scoping for staff:** Staff can only act on complaints belonging to their own college (Admin is exempt for oversight).
-- **Department scoping for screeners:** Validators and HODs additionally only act on complaints from their own department.
+- **Department scoping for screeners:** Validators and HODs additionally only act on complaints from their own department — except that the designated band approver for an `ESCALATED` ticket (Principal for P1, HOD for P2) can decide it across departments within the same college.
 - **Category assignment for technical roles:** Maintenance Head, Category Head, Maintenance, and Purchase roles are organized by trade category (Electrical, Plumbing, IT, HouseKeeping, General, or custom categories added by Admin).
 
 ---
@@ -83,7 +83,13 @@ Every status change goes through one central rule engine (`applyTransition()` in
   - **P2 (High)** → **HOD** approves or rejects.
   - Admin can always override.
 - **Severity revision on approval:** An approver can change the priority (for example, downgrade P1 to P2) while approving, with the revision recorded on the timeline.
-- **Safety hazard escalation:** Issues flagged with an AI-detected safety hazard can be fast-tracked straight from `NEW` to `ESCALATED`.
+- **Safety hazard escalation & routing:**
+  - Issues flagged with an AI-detected safety hazard can be fast-tracked straight from `NEW` to `ESCALATED` and are marked `escalation.safetyHazard: true`.
+  - **Hazards never go to validator-band approval**, even if their priority is P3–P5 or not yet stored.
+  - **Hazard bands:** P1 hazards (and unset-priority hazards) route to the **Principal**; P2 hazards route to the **HOD** (Admin always included).
+  - **Hazard priority floor:** Safety escalation persists the AI-suggested priority immediately with a floor of P2 (never less severe than P2; AI-suggested P1 stays P1) so the band is always clear.
+  - **Band-only alerts:** Safety escalation notifications go only to the responsible band owner (Principal for P1, HOD for P2) plus Admin, avoiding confusion about who must act.
+  - **Cross-department band approval:** The band owner can approve or reject an `ESCALATED` hazard from another department within the same college (college scope still enforced) so hazards never get stuck out of reach.
 - **Automatic stale-critical escalation:** Scheduled jobs catch P1/P2 tickets stuck too long without action and push them through escalation, notifying leadership.
 
 ---
