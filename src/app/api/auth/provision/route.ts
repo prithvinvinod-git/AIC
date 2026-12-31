@@ -53,12 +53,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const role: Role = body.role;
     const name = capitalizeName(body.name || "");
-    const department = role === "principal" ? "" : body.department;
-    // Category-scoped roles (maintenance family) are assigned via category
-    // instead of department.
+    const department = role === "principal" || role === "maintenance_head" ? "" : body.department;
+    // Only category-scoped roles are assigned via category instead of department.
     const categoryScoped = (CATEGORY_SCOPED_ROLES as Role[]).includes(role);
-    const categoryId = body.categoryId || "";
-    const categoryName = categoryId ? await categoryNameOf(categoryId) : "";
+    const categoryId = categoryScoped ? body.categoryId || "" : "";
+    const categoryName = categoryScoped && categoryId ? await categoryNameOf(categoryId) : "";
 
     // Department-scoped roles (validator, hod) are useless without a
     // department — their queues would be empty.
@@ -114,7 +113,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         portal: body.portal || "",
         college: body.college,
         department,
-        ...(categoryScoped ? { categoryId, categoryName } : {}),
+        ...(categoryScoped
+          ? { categoryId, categoryName }
+          : role === "maintenance_head"
+            ? { categoryId: "", categoryName: "" }
+            : {}),
         phone: body.phone || userRecord.phoneNumber || "",
         isActive: body.isActive,
         createdAt: new Date().toISOString(),
@@ -122,10 +125,15 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { merge: true }
     );
 
-    // Maintenance family heads are scoped by the categories they own — wire the
-    // selection so their dispatch boards actually fill.
-    if ((role === "category_head" || role === "maintenance_head") && categoryId) {
+    // Category heads own a category; maintenance heads dispatch across all
+    // categories in their college and select a category head per issue.
+    if (role === "category_head" && categoryId) {
       await db.doc(`categories/${categoryId}`).update({ headUid: userRecord.uid });
+    } else if (role === "maintenance_head") {
+      const previousCategories = await db.collection("categories").where("headUid", "==", userRecord.uid).get();
+      for (const category of previousCategories.docs) {
+        await db.doc(`categories/${category.id}`).update({ headUid: "" });
+      }
     }
 
     invalidateServerCache("api:admin:users");
@@ -171,10 +179,10 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
       body.requiresEmailVerification !== undefined
         ? body.requiresEmailVerification
         : Boolean(existingClaims.requiresEmailVerification);
-    // Principals are college-scoped, never department-scoped — a role change
-    // to principal clears any previously set department.
+    // Principals and maintenance heads are college-scoped, never department-
+    // scoped — role changes clear any previously set department.
     const department =
-      effRole === "principal"
+      effRole === "principal" || effRole === "maintenance_head"
         ? ""
         : body.department !== undefined
           ? body.department
@@ -183,28 +191,33 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
       return json({ error: "Department is required for this role." }, 400);
     }
     const categoryScoped = (CATEGORY_SCOPED_ROLES as Role[]).includes(effRole);
-    const categoryId =
-      body.categoryId !== undefined
+    const categoryId = categoryScoped
+      ? body.categoryId !== undefined
         ? body.categoryId
-        : (existingClaims.categoryId as string) || "";
-    const categoryName = categoryId ? await categoryNameOf(categoryId) : "";
+        : (existingClaims.categoryId as string) || ""
+      : "";
+    const categoryName = categoryScoped && categoryId ? await categoryNameOf(categoryId) : "";
     const effCollege =
       body.college !== undefined ? body.college : (existingClaims.college as string) || "";
     // When the admin explicitly sets a department, it must belong to the
     // effective college. A role-only edit is never blocked by a legacy
     // mismatch, and the admin UI sends college+department together when it
     // re-homes a department-scoped user, so this can't dead-end.
-    if (body.department !== undefined && effCollege && !isValidDepartment(effCollege, body.department)) {
+    if (body.department && effCollege && !isValidDepartment(effCollege, body.department)) {
       return json({ error: "That department doesn't exist in the selected college." }, 400);
     }
 
     // Claims must be rewritten when college/department change too — not just
     // on role/category edits — otherwise the token's scoping goes stale.
     const roleChanged = body.role !== undefined;
-    const categoryChanged = body.categoryId !== undefined;
+    const categoryChanged =
+      body.categoryId !== undefined ||
+      (!categoryScoped && Boolean(existingClaims.categoryId || existingClaims.categoryName));
     const collegeChanged =
       body.college !== undefined && body.college !== ((existingClaims.college as string) || "");
-    const departmentChanged = body.department !== undefined && body.department !== department;
+    const departmentChanged =
+      (body.department !== undefined && body.department !== department) ||
+      (effRole === "maintenance_head" && Boolean(existingClaims.department));
     if (roleChanged || categoryChanged || collegeChanged || departmentChanged) {
       await adminAuth().setCustomUserClaims(body.uid, {
         role: effRole,
@@ -223,15 +236,17 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
             : ((existingClaims.name as string) || existing.displayName || ""),
       });
 
-      // Keep categories/{id}.headUid in sync for the maintenance-family heads.
-      if (effRole === "category_head" || effRole === "maintenance_head") {
+      // Only category heads own categories. A maintenance head is college-wide,
+      // so remove any legacy category ownership left by older account setup.
+      if (effRole === "category_head") {
         const prev = await db.collection("categories").where("headUid", "==", body.uid).get();
         for (const c of prev.docs) {
           if (c.id !== categoryId) await db.doc(`categories/${c.id}`).update({ headUid: "" });
         }
         if (categoryId) await db.doc(`categories/${categoryId}`).update({ headUid: body.uid });
-      } else if (roleChanged) {
-        // Moved away from a maintenance head role — stop heading any categories.
+      } else if (effRole === "maintenance_head" || roleChanged) {
+        // Maintenance heads and users moved away from category-head role do not
+        // own category defaults.
         const prev = await db.collection("categories").where("headUid", "==", body.uid).get();
         for (const c of prev.docs) {
           await db.doc(`categories/${c.id}`).update({ headUid: "" });
@@ -245,10 +260,13 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
     if (body.portal !== undefined) userData.portal = body.portal;
     if (body.college !== undefined) userData.college = body.college;
     if (body.department !== undefined) userData.department = body.department;
-    if (effRole === "principal") userData.department = "";
+    if (effRole === "principal" || effRole === "maintenance_head") userData.department = "";
     if (categoryScoped) {
       userData.categoryId = categoryId;
       userData.categoryName = categoryName;
+    } else if (effRole === "maintenance_head") {
+      userData.categoryId = "";
+      userData.categoryName = "";
     }
     if (body.phone !== undefined) userData.phone = body.phone;
     if (body.isActive !== undefined) userData.isActive = body.isActive;

@@ -206,14 +206,17 @@ export default function SettingsPage() {
   );
 
   const isCategoryRole = (CATEGORY_SCOPED_ROLES as Role[]).includes(claims.role as Role);
+  const isMaintenanceHead = claims.role === "maintenance_head";
   const rows: [string, string][] = [
     ["Name", settings?.name || claims.name],
     ["Email", user.email || "—"],
     ["Role", (settings?.role || claims.role) ? ROLE_LABEL[(settings?.role || claims.role) as keyof typeof ROLE_LABEL] : "—"],
-    [isCategoryRole ? "Category" : "Department",
-      isCategoryRole
-        ? settings?.categoryName || claims.categoryName || "—"
-        : settings?.department || claims.department || "—"],
+    [isMaintenanceHead ? "Scope" : isCategoryRole ? "Category" : "Department",
+      isMaintenanceHead
+        ? "All categories in your college"
+        : isCategoryRole
+          ? settings?.categoryName || claims.categoryName || "—"
+          : settings?.department || claims.department || "—"],
     ["College", settings?.college || claims.college || "—"],
   ];
 

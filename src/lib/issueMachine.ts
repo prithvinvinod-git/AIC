@@ -558,10 +558,10 @@ async function pickLeastLoadedHead(db: Firestore, uids: string[]): Promise<strin
 
 /**
  * Resolve the maintenance head responsible for dispatching an issue.
- * Preference: an active head for the issue's department (per-department
- * model), then an active head for the issue's college, then any active head.
- * Within the matched tier the least-loaded head wins. Returns null only when
- * no maintenance head exists.
+ * Maintenance heads are college-wide and not bound to departments or
+ * categories. Prefer an active head for the issue's college, then any active
+ * head as a fallback. Among matching heads, the least-loaded head wins.
+ * Returns null only when no maintenance head exists.
  */
 export async function resolveMaintenanceHead(
   db: Firestore,
@@ -572,11 +572,8 @@ export async function resolveMaintenanceHead(
       .collection("users")
       .where("role", "==", "maintenance_head")
       .where("isActive", "==", true);
-  const attempts: Array<[string, string]> = [];
-  if (issue.department) attempts.push(["department", issue.department]);
-  if (issue.college) attempts.push(["college", issue.college]);
-  for (const [field, value] of attempts) {
-    const snap = await base().where(field, "==", value).limit(50).get();
+  if (issue.college) {
+    const snap = await base().where("college", "==", issue.college).limit(50).get();
     if (!snap.empty) {
       return pickLeastLoadedHead(db, snap.docs.map((d) => d.id));
     }

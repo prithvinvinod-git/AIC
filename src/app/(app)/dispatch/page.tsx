@@ -49,7 +49,7 @@ export default function DispatchPage() {
         </h1>
         <p className="mt-1 text-sm text-slate">
           {isMaintHead
-            ? `${claims.categoryName || "No category"} · Forward validated work to the category head, who assigns the team.`
+            ? `All categories in ${claims.college || "your college"} · Forward validated work to the category head, who assigns the team.`
             : `${claims.categoryName || "No category"} · Pick teams and workers for forwarded jobs.`}
         </p>
       </div>

@@ -76,7 +76,7 @@ export function feedFor(role: Role, department?: string): RoleFeed {
     case "maintenance_head":
       return {
         title: "Issues to dispatch",
-        subtitle: `Latest validated work from ${department || "your department"} awaiting your dispatch.`,
+        subtitle: "Latest validated work across your college awaiting dispatch.",
         ctaLabel: "Dispatch",
         ctaHref: "/dispatch",
         params: { status: "ROUTED" },

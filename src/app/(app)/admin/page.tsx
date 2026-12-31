@@ -334,7 +334,9 @@ function UsersTab() {
         </select>
         {noAssignment ? (
           <select className="input lg:order-7" disabled value="">
-            <option value="">— No department / category</option>
+            <option value="">
+              {addRole === "maintenance_head" ? "— All categories (college-wide)" : "— No department / category"}
+            </option>
           </select>
         ) : categoryScoped ? (
           <select
@@ -446,11 +448,13 @@ function UsersTab() {
                     <p className="truncate text-xs text-slate max-md:text-[11px] max-md:leading-tight">{u.email}</p>
                   </td>
                   <td className="w-[17%] max-md:w-[30%] truncate border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] text-slate max-md:text-[11px]">{u.college || "—"}</td>
-                  <td className="w-[17%] max-md:w-[30%] border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] text-slate max-md:text-[11px]">{u.role === "principal" || u.role === "admin"
-                    ? "—"
-                    : (CATEGORY_SCOPED_ROLES as Role[]).includes(u.role)
-                      ? categoryName(u.categoryId)
-                      : u.department || "—"}</td>
+                  <td className="w-[17%] max-md:w-[30%] border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px] text-slate max-md:text-[11px]">{u.role === "maintenance_head"
+                    ? "All categories"
+                    : u.role === "principal" || u.role === "admin"
+                      ? "—"
+                      : (CATEGORY_SCOPED_ROLES as Role[]).includes(u.role)
+                        ? categoryName(u.categoryId)
+                        : u.department || "—"}</td>
                   <td className="w-[14%] max-md:hidden border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <select
                       className="input w-full py-1 text-xs max-md:py-0.5 max-md:text-[11px]"
@@ -557,8 +561,7 @@ function UsersTab() {
                 // pair goes inconsistent (and dept-scoped roles like validator
                 // would be rejected with an empty department).
                 const usesDept =
-                  selectedUser.role !== "principal" &&
-                  selectedUser.role !== "admin" &&
+                  !(NO_ASSIGNMENT_ROLES as Role[]).includes(selectedUser.role) &&
                   !(CATEGORY_SCOPED_ROLES as Role[]).includes(selectedUser.role);
                 let dept = "";
                 if (usesDept) {
@@ -580,11 +583,15 @@ function UsersTab() {
               ))}
             </select>
           </label>
-          {selectedUser?.role === "principal" || selectedUser?.role === "admin" ? (
+          {(NO_ASSIGNMENT_ROLES as Role[]).includes(selectedUser?.role ?? ("reporter" as Role)) ? (
             <label className="block">
-              <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">Department</span>
+              <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">
+                {selectedUser?.role === "maintenance_head" ? "Scope" : "Department"}
+              </span>
               <select className="input w-full" disabled value="">
-                <option value="">— No department / category</option>
+                <option value="">
+                  {selectedUser?.role === "maintenance_head" ? "— All categories (college-wide)" : "— No department / category"}
+                </option>
               </select>
             </label>
           ) : (CATEGORY_SCOPED_ROLES as Role[]).includes(selectedUser?.role ?? ("reporter" as Role)) ? (

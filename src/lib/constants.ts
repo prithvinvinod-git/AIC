@@ -119,18 +119,16 @@ export const DEPARTMENT_SCOPED_ROLES: Role[] = ["validator", "hod"];
 
 /** Roles whose assignment anywhere in the app is a category, not a
  *  department — admin add/edit forms, profile/settings display, feed and
- *  page headers. category_head and maintenance_head are additionally wired
- *  as categories/{id}.headUid (their queues are scoped by which category
- *  they head); maintenance/purchase just store the selection. */
+ *  page headers. category_head is wired as categories/{id}.headUid; maintenance
+ *  and purchase users store their category selection without owning a category. */
 export const CATEGORY_SCOPED_ROLES: Role[] = [
-  "maintenance_head",
   "category_head",
   "maintenance",
   "purchase",
 ];
 
 /** Roles that are neither department- nor category-scoped (no picker). */
-export const NO_ASSIGNMENT_ROLES: Role[] = ["principal", "admin"];
+export const NO_ASSIGNMENT_ROLES: Role[] = ["principal", "admin", "maintenance_head"];
 
 export const DEPARTMENTS_BY_COLLEGE: Record<College, string[]> = {
   Engineering: [

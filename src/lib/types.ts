@@ -376,8 +376,8 @@ export interface AppUser {
   role: Role;
   college?: string;
   department: string;
-  /** Category a category_scoped role (maintenance_head/category_head/
-   *  maintenance/purchase) is assigned to, set by an admin. */
+  /** Category assigned to category-scoped roles (category_head, maintenance,
+   *  or purchase), set by an admin. Maintenance heads are college-wide. */
   categoryId?: string;
   categoryName?: string;
   phone?: string;

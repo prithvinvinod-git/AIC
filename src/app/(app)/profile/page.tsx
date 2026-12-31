@@ -190,9 +190,11 @@ export default function ProfilePage() {
             </div>
             <div>
               <label className="label" htmlFor="department">
-                {isReporter || !(CATEGORY_SCOPED_ROLES as Role[]).includes(claims?.role as Role)
-                  ? "Department"
-                  : "Category"}
+                {claims?.role === "maintenance_head"
+                  ? "Scope"
+                  : isReporter || !(CATEGORY_SCOPED_ROLES as Role[]).includes(claims?.role as Role)
+                    ? "Department"
+                    : "Category"}
               </label>
               {isReporter ? (
                 <select
@@ -208,6 +210,8 @@ export default function ProfilePage() {
                     </option>
                   ))}
                 </select>
+              ) : claims?.role === "maintenance_head" ? (
+                <p className="text-sm text-graphite">All categories in your college</p>
               ) : (CATEGORY_SCOPED_ROLES as Role[]).includes(claims?.role as Role) ? (
                 <p className="text-sm text-graphite">{claims.categoryName || "—"}</p>
               ) : (
