@@ -31,7 +31,7 @@ import { Loading, EmptyState, BoardErrorState } from "@/components/ui/States";
 import { Modal } from "@/components/ui/Modal";
 import { StatusBadge } from "@/components/ui/Badge";
 import { api, ApiError } from "@/lib/clientApi";
-import { useActionError, useToast } from "@/components/ui/Toast";
+import { useActionError } from "@/components/ui/Toast";
 import { CATEGORY_COLORS } from "@/lib/chartColors";
 import { assertRouteAccess } from "@/lib/roleGuards";
 import { isHazardIssue } from "@/lib/hazard";
@@ -190,7 +190,7 @@ export default function PurchasePage() {
           <h1 className="font-display text-2xl max-md:text-xl font-semibold text-ink">Purchases</h1>
           <p className="mt-1 text-sm text-slate">
             {tab === "queue"
-              ? "Approve or reject purchase requests. Approved items are marked resolved on the job automatically."
+              ? "Approve or reject flagged requests, and mark routine requirements fulfilled. Updates are shared with the job team."
               : tab === "history"
                 ? "Approved purchases recorded on campus."
                 : "Spend breakdown across approved purchases."}
@@ -365,9 +365,10 @@ function QueueTab({
   reload: () => void;
 }) {
   const router = useRouter();
-  const { show: showToast } = useToast();
+  const { showError } = useActionError();
   const [selectedReq, setSelectedReq] = useState<{ issue: Issue; req: Requirement } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [busyRequirementId, setBusyRequirementId] = useState<string | null>(null);
 
   if (!issues) return <Loading label="Loading purchase requests…" />;
   if (error) return <BoardErrorState message={error} onRetry={() => void reload()} />;
@@ -376,7 +377,7 @@ function QueueTab({
     return (
       <EmptyState
         title="No purchase requests"
-        body="When maintenance staff flag a requirement for approval, it will appear here."
+        body="Flagged approval requests and routine requirements awaiting fulfillment will appear here."
       />
     );
   }
@@ -384,6 +385,25 @@ function QueueTab({
   const handleToggleReq = (issue: Issue, req: Requirement) => {
     setSelectedReq({ issue, req });
     setModalOpen(true);
+  };
+
+  const toggleRoutineRequirement = async (issue: Issue, req: Requirement) => {
+    if (!req.id) {
+      showError("Requirement ID is missing.");
+      return;
+    }
+    setBusyRequirementId(req.id);
+    try {
+      await api(`/api/issues/${issue.id}/requirements/${req.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ resolved: !req.resolved }),
+      });
+      await reload();
+    } catch (e) {
+      showError(e);
+    } finally {
+      setBusyRequirementId(null);
+    }
   };
 
   return (
@@ -415,7 +435,27 @@ function QueueTab({
             </button>
 
             <ul className="flex flex-col gap-2">
-              {flagged.map((r) => {
+              {issue.requirements.map((r) => {
+                if (!r.needsApproval) {
+                  return (
+                    <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-paper px-3 py-2 text-sm">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <RequirementCheck
+                          checked={r.resolved}
+                          disabled={!r.id || busyRequirementId === r.id}
+                          onToggle={() => void toggleRoutineRequirement(issue, r)}
+                          title={r.resolved ? "Mark as not fulfilled" : "Mark as fulfilled"}
+                        />
+                        <span className={`min-w-0 truncate ${r.resolved ? "text-slate line-through" : "text-graphite"}`}>
+                          {r.item} ×{r.qty}
+                        </span>
+                      </div>
+                      <span className={`shrink-0 text-xs font-medium ${r.resolved ? "text-success" : "text-slate"}`}>
+                        {r.resolved ? "Fulfilled" : "Routine"}
+                      </span>
+                    </li>
+                  );
+                }
                 const isApproved = r.approvalStatus === "approved";
                 const isRejected = r.approvalStatus === "rejected";
                 const isPendingPrincipal = r.needsPrincipalApproval && !isApproved && !isRejected;

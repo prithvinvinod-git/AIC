@@ -63,7 +63,8 @@ export async function POST(
       });
     });
 
-    // If needs approval, notify Principal (not purchase team)
+    // Approval-flagged requirements go to Principal; routine requirements go
+    // to the purchase team so they can track fulfillment from their queue.
     if (body.needsApproval) {
       void notifyRole(
         ["principal", "admin"],
@@ -71,6 +72,17 @@ export async function POST(
           type: "purchase",
           title: "Principal approval needed for requirement",
           body: `Approval requested for ${requirement.item} ×${requirement.qty}.`,
+          link: `/issues/${id}`,
+        },
+        issueCollege
+      );
+    } else if (user.role === "maintenance") {
+      void notifyRole(
+        ["purchase"],
+        {
+          type: "purchase",
+          title: "Routine requirement needs fulfillment",
+          body: `${requirement.item} ×${requirement.qty} was added to an issue and is waiting to be marked fulfilled.`,
           link: `/issues/${id}`,
         },
         issueCollege

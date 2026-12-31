@@ -97,12 +97,12 @@ export function feedFor(role: Role, department?: string): RoleFeed {
       };
     case "purchase":
       return {
-        title: "Purchase approvals",
-        subtitle: "Latest requirements waiting for price confirmation.",
+        title: "Purchase queue",
+        subtitle: "Approval requests and routine requirements awaiting fulfillment.",
         ctaLabel: "Purchases",
         ctaHref: "/purchase",
         emptyTitle: "No purchase requests",
-        emptyBody: "Approval-flagged requirements added by maintenance teams will appear here.",
+        emptyBody: "Flagged approvals and routine requirements from maintenance teams will appear here.",
       };
     default:
       return {

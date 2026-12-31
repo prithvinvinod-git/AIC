@@ -215,7 +215,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           if (!Array.isArray(data.requirements)) data.requirements = [];
           return { ...data, id: d.id } as Issue;
         })
-        .filter((i) => (i.pendingPurchaseCount ?? 0) > 0)
+        .filter(
+          (i) =>
+            (i.pendingPurchaseCount ?? 0) > 0 ||
+            i.requirements.some((r) => !r.needsApproval && !r.resolved)
+        )
         .slice(0, 100);
       return json({ issues });
     }
