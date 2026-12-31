@@ -54,10 +54,11 @@ export default function ProfileOnboarding({ inline, onDone }: Props = {}) {
     (!claims.college || !claims.department) &&
     !dismissed;
   
-  // Don't show onboarding if email needs verification
-  const emailVerified = user?.emailVerified ?? false;
-  const showInline = inline && needsCompletion && emailVerified;
-  const showModal = !inline && needsCompletion && emailVerified && pathname !== "/new";
+  // A Firebase phone-auth session has already verified its phone number;
+  // phone-only reporters should not be blocked by the absence of an email.
+  const identityVerified = Boolean(user?.emailVerified || user?.phoneNumber);
+  const showInline = inline && needsCompletion && identityVerified;
+  const showModal = !inline && needsCompletion && identityVerified && pathname !== "/new";
   const showDialog = showInline || showModal;
 
   useEffect(() => {

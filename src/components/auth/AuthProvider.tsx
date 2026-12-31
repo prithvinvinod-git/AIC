@@ -151,7 +151,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             c = null;
           }
           const hasPwProvider = u.providerData.some((p) => p.providerId === "password");
-          setNeedsPasswordSetup(!hasPwProvider && !c?.hasPassword);
+          const hasPhoneProvider = u.providerData.some((p) => p.providerId === "phone");
+          setNeedsPasswordSetup(!hasPwProvider && !hasPhoneProvider && !c?.hasPassword);
           setReady(true);
           // ...then reconcile claims that may have changed since that token was
           // minted (e.g. an admin reseated this role) without blocking paint.

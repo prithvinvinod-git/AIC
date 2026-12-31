@@ -7,8 +7,7 @@ import { capitalizeName } from "@/lib/format";
 /**
  * Claim an already-signed-in Auth user (e.g. a fresh Google sign-in) as a
  * reporter: writes the Firestore user doc + custom claims if no role exists.
- * Also syncs the Google email into Firestore if the user is already provisioned
- * but the doc is missing the email.
+ * Also syncs authenticated contact details into Firestore for provisioned users.
  */
 export async function ensureReporterProvisioned(opts?: {
   college?: string;
@@ -17,6 +16,7 @@ export async function ensureReporterProvisioned(opts?: {
   const user = getClientAuth().currentUser;
   if (!user) return;
   const email = user.email || "";
+  const phone = user.phoneNumber || "";
   // Fresh token so the server sees the just-signed-in session; bounded so a
   // stalled token refresh can never hang the sign-in UI.
   const token = await Promise.race([
@@ -26,11 +26,11 @@ export async function ensureReporterProvisioned(opts?: {
     ),
   ]);
   if (token.claims.role) {
-    // Already provisioned — just make sure Firestore has the email.
-    if (email) {
+    // Already provisioned — mirror a verified phone number when available.
+    if (email || phone) {
       await api(
         "/api/profile",
-        { method: "PATCH", body: JSON.stringify({ email }) },
+        { method: "PATCH", body: JSON.stringify({ ...(email ? { email } : {}), ...(phone ? { phone } : {}) }) },
         { fromQueue: true }
       ).catch(() => {});
     }
@@ -44,7 +44,7 @@ export async function ensureReporterProvisioned(opts?: {
     {
       method: "POST",
       body: JSON.stringify({
-        name: capitalizeName(user.displayName || user.email || user.phoneNumber || "User"),
+        name: capitalizeName(user.displayName || user.email || "User"),
         email,
         // Leave college/department empty unless the caller passed them — the
         // mandatory onboarding modal will collect them from the user.

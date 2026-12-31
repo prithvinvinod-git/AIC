@@ -10,6 +10,7 @@ function LoginInner() {
   const router = useRouter();
   const { user, claims, ready } = useAuth();
   const redirected = useRef(false);
+  const initialSessionChecked = useRef(false);
 
   const goHome = useCallback(
     (session: SessionClaims) => {
@@ -24,7 +25,9 @@ function LoginInner() {
   // looking signed-out. Send them to their role home once claims settle.
   // Password-setup / onboarding modals render on that home page.
   useEffect(() => {
-    if (!ready || !user || !claims || redirected.current) return;
+    if (!ready || initialSessionChecked.current) return;
+    initialSessionChecked.current = true;
+    if (!user || !claims || redirected.current) return;
     redirected.current = true;
     router.replace(homeFor(claims));
   }, [ready, user, claims, router]);

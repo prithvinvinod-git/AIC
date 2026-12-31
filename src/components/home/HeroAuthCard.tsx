@@ -7,6 +7,7 @@ import { useAuth, type SessionClaims } from "@/components/auth/AuthProvider";
 import { ensureReporterProvisioned } from "@/components/auth/provisionReporter";
 import { GoogleIcon } from "@/components/auth/ProviderButtons";
 import { LastUsedBadge } from "@/components/auth/LastUsedBadge";
+import PhoneOtpPanel from "@/components/auth/PhoneOtpPanel";
 import { setLastAuthMethod } from "@/lib/lastAuthMethod";
 import { getClientAuth } from "@/lib/firebase";
 import PasswordSetupModal from "@/components/auth/PasswordSetupModal";
@@ -45,6 +46,7 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
   const { login, loginWithGoogle, loginWithGoogleRedirect, refreshClaims } = useAuth();
 
   const [mode, setMode] = useState<"login" | "forgot">("login");
+  const [loginMethod, setLoginMethod] = useState<"email" | "phone">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +115,19 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
     [login, email, password, onSuccess]
   );
 
+  const submitPhoneOtp = useCallback(async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await ensureReporterProvisioned();
+      setLastAuthMethod("phone");
+      const session = await refreshClaims(true);
+      await onSuccess?.(session);
+    } finally {
+      setBusy(false);
+    }
+  }, [refreshClaims, onSuccess]);
+
   const submitGoogle = useCallback(async () => {
     setError(null);
     setShowFullPageGoogle(false);
@@ -130,7 +145,8 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
       const user = getClientAuth().currentUser;
       if (user) {
         const hasPwProvider = user.providerData.some((p) => p.providerId === "password");
-        if (!hasPwProvider && !result.hasPassword) {
+        const hasPhoneProvider = user.providerData.some((p) => p.providerId === "phone");
+        if (!hasPwProvider && !hasPhoneProvider && !result.hasPassword) {
           setBusy(false);
           setNeedsPassword(true);
           return;
@@ -224,59 +240,83 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
         {mode === "login" ? (
           <>
             <div className="mt-5 max-md:mt-2 rounded-2xl border border-silver px-10 py-8 max-md:px-4 max-md:py-3">
-              <form onSubmit={submitEmail} className="flex flex-col gap-3 max-md:gap-2">
-                <div>
-                  <label className="label" htmlFor="hero-email">
-                    Email or Phone
-                  </label>
-                  <input
-                    id="hero-email"
-                    type="text"
-                    required
-                    autoComplete="email"
-                    className="input max-md:!py-1.5 max-md:!text-xs"
-                    placeholder="Enter Email or Phone"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="label" htmlFor="hero-password">
-                    Password
-                  </label>
-                  <input
-                    id="hero-password"
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    className="input max-md:!py-1.5 max-md:!text-xs"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-                <div className="flex items-center justify-start">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetEmail(email.trim());
-                      setMode("forgot");
-                    }}
-                    className="text-xs font-medium text-accent hover:text-accent-strong hover:underline"
-                  >
-                    Forgot password?
-                  </button>
-                </div>
+              <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Choose a sign-in method">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMethod === "email"}
+                  onClick={() => { setLoginMethod("email"); setError(null); }}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${loginMethod === "email" ? "bg-accent text-white" : "bg-surface text-slate hover:bg-silver/40"}`}
+                >
+                  Email &amp; password
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMethod === "phone"}
+                  onClick={() => { setLoginMethod("phone"); setError(null); }}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${loginMethod === "phone" ? "bg-accent text-white" : "bg-surface text-slate hover:bg-silver/40"}`}
+                >
+                  Phone OTP
+                </button>
+              </div>
 
-                {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+              {loginMethod === "email" ? (
+                <form onSubmit={submitEmail} className="flex flex-col gap-3 max-md:gap-2">
+                  <div>
+                    <label className="label" htmlFor="hero-email">Email</label>
+                    <input
+                      id="hero-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      className="input max-md:!py-1.5 max-md:!text-xs"
+                      placeholder="you@campus.edu"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="hero-password">Password</label>
+                    <input
+                      id="hero-password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      className="input max-md:!py-1.5 max-md:!text-xs"
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex items-center justify-start">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetEmail(email.trim());
+                        setMode("forgot");
+                      }}
+                      className="text-xs font-medium text-accent hover:text-accent-strong hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
 
+                  {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+
+                  <div className="relative">
+                    <button type="submit" disabled={busy} className="btn btn-brand btn-lg w-full text-white! font-bold! max-md:!text-xs max-md:!px-3 max-md:!py-1.5">
+                      {busy ? "Signing in…" : "Sign in"}
+                    </button>
+                    <LastUsedBadge method="email" />
+                  </div>
+                </form>
+              ) : (
                 <div className="relative">
-                  <button type="submit" disabled={busy} className="btn btn-brand btn-lg w-full text-white! font-bold! max-md:!text-xs max-md:!px-3 max-md:!py-1.5">
-                    {busy ? "Signing in…" : "Sign in"}
-                  </button>
-                  <LastUsedBadge method="email" />
+                  <PhoneOtpPanel onVerified={submitPhoneOtp} disabled={busy} />
+                  <LastUsedBadge method="phone" />
                 </div>
-              </form>
+              )}
             </div>
 
             <div className="mt-4 max-md:mt-2 flex items-center gap-3 text-xs text-stone">
@@ -354,16 +394,14 @@ export default function HeroAuthCard({ onSuccess }: HeroAuthCardProps = {}) {
             ) : (
               <form onSubmit={submitReset} className="flex flex-col gap-3 max-md:gap-2">
                 <div>
-                  <label className="label" htmlFor="reset-email">
-                    Email or Phone
-                  </label>
+                  <label className="label" htmlFor="reset-email">Email</label>
                   <input
                     id="reset-email"
-                    type="text"
+                    type="email"
                     required
                     autoComplete="email"
                     className="input max-md:!py-1.5 max-md:!text-xs"
-                    placeholder="Enter Email or Phone"
+                    placeholder="you@campus.edu"
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                   />

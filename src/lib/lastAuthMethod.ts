@@ -1,6 +1,6 @@
 "use client";
 
-export type AuthMethod = "email" | "google";
+export type AuthMethod = "email" | "google" | "phone";
 
 export const LAST_AUTH_METHOD_KEY = "servox_last_auth_method";
 
@@ -8,7 +8,7 @@ export const LAST_AUTH_METHOD_KEY = "servox_last_auth_method";
 export function getLastAuthMethod(): AuthMethod | null {
   if (typeof window === "undefined") return null;
   const value = window.localStorage.getItem(LAST_AUTH_METHOD_KEY);
-  return value === "email" || value === "google" ? value : null;
+  return value === "email" || value === "google" || value === "phone" ? value : null;
 }
 
 export function setLastAuthMethod(method: AuthMethod): void {

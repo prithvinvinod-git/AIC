@@ -87,7 +87,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       college: college || null,
       categoryId: null,
       categoryName: null,
-      requiresEmailVerification: decoded.email_verified ? null : true,
+      // Phone OTP authenticates the number itself; only accounts that have an
+      // email address need the separate email-verification gate.
+      requiresEmailVerification: email && !decoded.email_verified ? true : null,
       name,
     });
 

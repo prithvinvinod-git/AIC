@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, sendEmailVerification, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, fetchSignInMethodsForEmail, sendEmailVerification, updateProfile, type User } from "firebase/auth";
 import { getClientAuth } from "@/lib/firebase";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { GoogleIcon } from "@/components/auth/ProviderButtons";
 import { LastUsedBadge } from "@/components/auth/LastUsedBadge";
+import PhoneOtpPanel from "@/components/auth/PhoneOtpPanel";
 import { ensureReporterProvisioned } from "@/components/auth/provisionReporter";
 import { api } from "@/lib/clientApi";
 import { capitalizeName } from "@/lib/format";
@@ -51,17 +52,23 @@ export default function SignupPage() {
   const [college, setCollege] = useState<College | "">("");
   const [department, setDepartment] = useState("");
   const [password, setPassword] = useState("");
+  const [phoneName, setPhoneName] = useState("");
+  const [phoneCollege, setPhoneCollege] = useState<College | "">("");
+  const [phoneDepartment, setPhoneDepartment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showGoogleGlow, setShowGoogleGlow] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
   const [showFullPageGoogle, setShowFullPageGoogle] = useState(false);
   const redirectedHome = useRef(false);
+  const initialSessionChecked = useRef(false);
 
   // Redirect-return landing (installed-app Google flow): already signed in
   // on return — go to the role home instead of showing the signup form.
   useEffect(() => {
-    if (!ready || !user || !claims || redirectedHome.current) return;
+    if (!ready || initialSessionChecked.current) return;
+    initialSessionChecked.current = true;
+    if (!user || !claims || redirectedHome.current) return;
     redirectedHome.current = true;
     router.replace("/");
   }, [ready, user, claims, router]);
@@ -116,6 +123,38 @@ export default function SignupPage() {
     [name, email, password, college, department, router, refreshClaims]
   );
 
+  const submitPhoneSignup = useCallback(
+    async (phoneUser: User) => {
+      setBusy(true);
+      setError(null);
+      try {
+        const fullName = phoneName.trim();
+        if (!fullName || !phoneCollege || !phoneDepartment) {
+          throw new Error("Please enter your name and select your college and department before verifying your phone.");
+        }
+        await updateProfile(phoneUser, { displayName: capitalizeName(fullName) });
+        await api(
+          "/api/auth/self-provision",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              name: fullName,
+              college: phoneCollege,
+              department: phoneDepartment,
+            }),
+          },
+          { fromQueue: true }
+        );
+        await refreshClaims(true);
+        setLastAuthMethod("phone");
+        router.replace("/");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [phoneName, phoneCollege, phoneDepartment, refreshClaims, router]
+  );
+
   const submitGoogle = useCallback(async () => {
     setError(null);
     setShowFullPageGoogle(false);
@@ -130,7 +169,8 @@ export default function SignupPage() {
       const user = getClientAuth().currentUser;
       if (user) {
         const hasPwProvider = user.providerData.some((p) => p.providerId === "password");
-        if (!hasPwProvider && !result.hasPassword) {
+        const hasPhoneProvider = user.providerData.some((p) => p.providerId === "phone");
+        if (!hasPwProvider && !hasPhoneProvider && !result.hasPassword) {
           setBusy(false);
           setNeedsPassword(true);
           return;
@@ -287,6 +327,66 @@ export default function SignupPage() {
             {busy ? "Creating account…" : "Create account"}
           </button>
         </form>
+      </div>
+
+      <div className="mt-4 rounded-2xl border border-silver px-10 py-8">
+        <h3 className="font-display text-base font-semibold text-ink">Create an account with phone OTP</h3>
+        <p className="mt-1 text-sm text-slate">Verify your phone by SMS, then use it to sign in without a password.</p>
+        <div className="mt-4 flex flex-col gap-3">
+          <div>
+            <label className="label" htmlFor="phone-signup-name">Full name</label>
+            <input
+              id="phone-signup-name"
+              className="input"
+              placeholder="Your name"
+              value={phoneName}
+              onChange={(event) => setPhoneName(event.target.value)}
+              disabled={busy}
+              required
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="phone-signup-college">College</label>
+            <select
+              id="phone-signup-college"
+              className="input"
+              value={phoneCollege}
+              onChange={(event) => {
+                setPhoneCollege(event.target.value as College);
+                setPhoneDepartment("");
+              }}
+              disabled={busy}
+              required
+            >
+              <option value="">Select your college…</option>
+              {COLLEGES.map((c) => <option key={c} value={c}>{c} College</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="phone-signup-department">Department</label>
+            <select
+              id="phone-signup-department"
+              className="input"
+              value={phoneDepartment}
+              disabled={busy || !phoneCollege}
+              onChange={(event) => setPhoneDepartment(event.target.value)}
+              required
+            >
+              <option value="">Select your department…</option>
+              {phoneCollege && DEPARTMENTS_BY_COLLEGE[phoneCollege].map((d) => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </div>
+          <div className="relative">
+            <PhoneOtpPanel
+              onVerified={submitPhoneSignup}
+              disabled={busy || !phoneName.trim() || !phoneCollege || !phoneDepartment}
+            />
+            <LastUsedBadge method="phone" />
+          </div>
+          {(!phoneName.trim() || !phoneCollege || !phoneDepartment) && (
+            <p className="text-xs text-slate">Enter your name and select your college and department to request an OTP.</p>
+          )}
+        </div>
       </div>
 
       <div className="mt-4 flex items-center gap-3 text-xs text-stone">
