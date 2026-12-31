@@ -52,6 +52,7 @@ export default function SignupPage() {
   const [college, setCollege] = useState<College | "">("");
   const [department, setDepartment] = useState("");
   const [password, setPassword] = useState("");
+  const [signupMethod, setSignupMethod] = useState<"email" | "phone">("email");
   const [phoneName, setPhoneName] = useState("");
   const [phoneCollege, setPhoneCollege] = useState<College | "">("");
   const [phoneDepartment, setPhoneDepartment] = useState("");
@@ -232,6 +233,7 @@ export default function SignupPage() {
       <h2 className="font-display text-xl font-semibold text-ink">Create your account</h2>
       <p className="mt-1 text-sm text-slate">Report issues and track their resolution.</p>
 
+      {signupMethod === "email" ? (
       <div className="mt-5 rounded-2xl border border-silver px-10 py-8">
         <form onSubmit={submit} className="flex flex-col gap-3">
           <div>
@@ -328,8 +330,8 @@ export default function SignupPage() {
           </button>
         </form>
       </div>
-
-      <div className="mt-4 rounded-2xl border border-silver px-10 py-8">
+      ) : (
+      <div className="mt-5 rounded-2xl border border-silver px-10 py-8">
         <h3 className="font-display text-base font-semibold text-ink">Create an account with phone OTP</h3>
         <p className="mt-1 text-sm text-slate">Verify your phone by SMS, then use it to sign in without a password.</p>
         <div className="mt-4 flex flex-col gap-3">
@@ -388,6 +390,7 @@ export default function SignupPage() {
           )}
         </div>
       </div>
+      )}
 
       <div className="mt-4 flex items-center gap-3 text-xs text-stone">
         <span className="h-px flex-1 bg-silver" aria-hidden />
@@ -418,6 +421,18 @@ export default function SignupPage() {
           </p>
         </div>
       )}
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setSignupMethod((method) => (method === "email" ? "phone" : "email"));
+          setError(null);
+        }}
+        className="btn btn-secondary btn-lg mt-3 w-full"
+      >
+        {signupMethod === "email" ? "Sign up with phone" : "Sign up with email"}
+      </button>
 
       <Link href="/login" className="btn btn-ghost btn-lg mt-3 w-full">
         Already registered? Sign in
