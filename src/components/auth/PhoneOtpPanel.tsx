@@ -24,7 +24,7 @@ function phoneAuthError(err: unknown): string {
   switch (code) {
     case "auth/invalid-phone-number":
     case "auth/missing-phone-number":
-      return "Enter a valid phone number in international format, including the +country code (for example, +14155552671).";
+      return "Enter a valid mobile number with the +91 country code.";
     case "auth/invalid-verification-code":
       return "That verification code is incorrect. Check the SMS and try again.";
     case "auth/code-expired":
@@ -54,7 +54,9 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
   const reactId = useId().replace(/:/g, "");
   const recaptchaButtonId = `phone-otp-submit-${reactId}`;
   const verifierRef = useRef<RecaptchaVerifier | null>(null);
+  const [countryCode, setCountryCode] = useState("+91");
   const [phone, setPhone] = useState("");
+  const [submittedPhone, setSubmittedPhone] = useState("");
   const [code, setCode] = useState("");
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,13 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
   }, [resendAt]);
 
   const resendSeconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const nationalNumber = phone.replace(/\D/g, "");
+  const countryCodeDigits = countryCode.replace(/\D/g, "");
+  const normalizedNationalNumber =
+    nationalNumber.startsWith(countryCodeDigits) && nationalNumber.length > 10
+      ? nationalNumber.slice(countryCodeDigits.length)
+      : nationalNumber;
+  const internationalPhone = `${countryCode}${normalizedNationalNumber}`;
 
   function clearVerifier() {
     verifierRef.current?.clear();
@@ -82,8 +91,8 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
     setError(null);
 
     if (disabled || busy) return;
-    if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) {
-      setError("Enter a phone number in international format, including the +country code (for example, +14155552671). ");
+    if (!/^\+[1-9]\d{7,14}$/.test(internationalPhone)) {
+      setError(`Enter a valid mobile number for ${countryCode}.`);
       return;
     }
     if (confirmation && resendSeconds > 0) return;
@@ -96,8 +105,9 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
         "expired-callback": () => setError("The reCAPTCHA expired. Please request the code again."),
       });
       verifierRef.current = verifier;
-      const result = await signInWithPhoneNumber(getClientAuth(), phone.trim(), verifier);
+      const result = await signInWithPhoneNumber(getClientAuth(), internationalPhone, verifier);
       setConfirmation(result);
+      setSubmittedPhone(internationalPhone);
       setCode("");
       const timestamp = Date.now();
       setNow(timestamp);
@@ -144,21 +154,36 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
         <form onSubmit={(event) => void requestCode(event)} className="flex flex-col gap-3">
           <div>
             <label className="label" htmlFor={`phone-number-${reactId}`}>
-              Phone number
+              Mobile number
             </label>
-            <input
-              id={`phone-number-${reactId}`}
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              className="input"
-              placeholder="+14155552671"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              disabled={disabled || busy}
-              required
-            />
-            <p className="mt-1 text-xs text-slate">Include the country code. Standard SMS rates may apply.</p>
+            <div className="flex w-full min-w-0 gap-2">
+              <label className="sr-only" htmlFor={`country-code-${reactId}`}>
+                Country code
+              </label>
+              <select
+                id={`country-code-${reactId}`}
+                aria-label="Country code"
+                className="input !w-[88px] shrink-0 px-2 text-center text-sm max-md:!w-[82px]"
+                value={countryCode}
+                onChange={(event) => setCountryCode(event.target.value)}
+                disabled={disabled || busy}
+              >
+                <option value="+91">+91</option>
+              </select>
+              <input
+                id={`phone-number-${reactId}`}
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                className="input min-w-0 flex-1"
+                placeholder="9876543210"
+                value={phone}
+                onChange={(event) => setPhone(event.target.value.replace(/[^\d\s()+-]/g, ""))}
+                disabled={disabled || busy}
+                required
+              />
+            </div>
+            <p className="mt-1 text-xs text-slate">India (+91). Standard SMS rates may apply.</p>
           </div>
           <button
             id={recaptchaButtonId}
@@ -172,7 +197,7 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
       ) : (
         <>
           <p className="text-sm text-slate">
-            Enter the 6-digit code sent to <span className="font-semibold text-ink">{phone.trim()}</span>.
+            Enter the 6-digit code sent to <span className="font-semibold text-ink">{submittedPhone}</span>.
           </p>
           <form onSubmit={(event) => void confirmCode(event)} className="flex flex-col gap-3">
             <div>
