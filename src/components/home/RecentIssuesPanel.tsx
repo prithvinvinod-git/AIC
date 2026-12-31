@@ -20,7 +20,7 @@ export default function RecentIssuesPanel() {
   const recent = useMemo(() => {
     const list = issues ?? [];
     const picked = feed.pick ? feed.pick(list) : list;
-    return picked.slice(0, MAX_RECENT);
+    return picked.slice(0, feed.maxItems ?? MAX_RECENT);
   }, [issues, feed]);
 
   const canReport = claims ? portalRoles(claims).includes("reporter") : false;

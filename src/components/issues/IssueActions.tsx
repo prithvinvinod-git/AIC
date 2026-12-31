@@ -240,7 +240,11 @@ function ValidatorActions({ issue, onChanged }: { issue: Issue; onChanged: () =>
           )}
         </div>
         <button className="btn btn-primary" disabled={busy} onClick={() => void act("validate")}>
-          {busy ? "Validating…" : "Validate & send for approval"}
+          {busy
+            ? "Validating…"
+            : Number(priority) <= 2
+              ? "Validate & send for approval"
+              : "Validate & route to maintenance head"}
         </button>
         <input
           className="input flex-1"

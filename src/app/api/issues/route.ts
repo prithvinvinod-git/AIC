@@ -177,7 +177,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         .map((d) => {
           const data = d.data();
           if (!Array.isArray(data.requirements)) data.requirements = [];
-          return { id: d.id, ...data } as Issue;
+          return { ...data, id: d.id } as Issue;
         })
         .filter((i) => (i.pendingSeniorApprovalCount ?? 0) > 0);
       return json({ issues });
@@ -195,7 +195,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         .map((d) => {
           const data = d.data();
           if (!Array.isArray(data.requirements)) data.requirements = [];
-          return { id: d.id, ...data } as Issue;
+          return { ...data, id: d.id } as Issue;
         })
         .filter(
           (i) =>
@@ -213,7 +213,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         .map((d) => {
           const data = d.data();
           if (!Array.isArray(data.requirements)) data.requirements = [];
-          return { id: d.id, ...data } as Issue;
+          return { ...data, id: d.id } as Issue;
         })
         .filter((i) => (i.pendingPurchaseCount ?? 0) > 0)
         .slice(0, 100);
@@ -251,7 +251,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           const data = d.data();
           if (!Array.isArray(data.requirements)) data.requirements = [];
           delete data.trackingToken;
-          byId.set(d.id, { id: d.id, ...data } as Issue);
+          byId.set(d.id, { ...data, id: d.id } as Issue);
         }
       }
       const issues = [...byId.values()]
@@ -286,7 +286,7 @@ const issues = snap.docs.map((d) => {
       const data = d.data();
       if (!Array.isArray(data.requirements)) data.requirements = [];
       delete data.trackingToken;
-      return { id: d.id, ...data };
+      return { ...data, id: d.id };
     });
 
     return json({ issues });

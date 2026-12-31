@@ -51,7 +51,7 @@ export async function GET(
     delete issue.trackingToken;
 
     return json({
-      issue: { ...issue },
+      issue: { ...issue, id: snap.id },
       timeline: timelineSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       comments: commentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),
       attachments: attachmentsSnap.docs.map((d) => ({ id: d.id, ...d.data() })),

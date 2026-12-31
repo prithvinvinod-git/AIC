@@ -104,7 +104,11 @@ function ValidatePanel({ issue, onDone, onTriaged }: { issue: Issue; onDone: () 
           disabled={busy !== null}
           onClick={() => void act("validate")}
         >
-          {busy === "validate" ? "Validating…" : "Validate & send for approval"}
+          {busy === "validate"
+            ? "Validating…"
+            : Number(priority) <= 2
+              ? "Validate & send for approval"
+              : "Validate & route to maintenance head"}
         </button>
         <input
           className="input flex-1"
@@ -147,7 +151,7 @@ export default function ValidatePage() {
       <div>
         <h1 className="font-display text-2xl max-md:text-xl font-semibold text-ink">Validate & manage</h1>
         <p className="mt-1 text-sm text-slate">
-          {claims.department} · Review reports, route approved work, and verify completed jobs.
+          {claims.department} · Review reports, handle escalations, and monitor department jobs.
         </p>
       </div>
 
@@ -215,7 +219,7 @@ export default function ValidatePage() {
           Escalations to approve <span className="text-sm font-normal text-slate">({escalationQueue.length})</span>
         </h2>
         {escalationQueue.length === 0 ? (
-          <EmptyState title="No escalations to approve" body="Validated P3–P5 issues will appear here for your approval before routing to the maintenance head." />
+          <EmptyState title="No escalations to approve" body="New routine P3–P5 issues route directly to maintenance after validation. Legacy self-approval items and P3–P5 safety alerts may still appear here; P1/P2 escalations go to leadership." />
         ) : (
           <div className="grid items-start gap-4 md:gap-6 lg:grid-cols-2">
             {escalationQueue.map((issue) => (

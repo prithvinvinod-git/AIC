@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { adminDb } from "@/lib/firebaseAdmin";
+import { resolveMaintenanceHead } from "@/lib/issueMachine";
 import { runTransition } from "@/lib/transition";
 import { parseBody, handleError } from "@/lib/api";
 
@@ -13,9 +14,8 @@ const bodySchema = z.object({
 
 /**
  * POST /api/issues/[id]/validate — Validator marks valid + sets priority and optional category.
- * The machine moves it to ESCALATED on the priority band owner (P1 → Principal,
- * P2 → HOD, P3–P5 → Dept Validator). Approving there (/approve) routes it to
- * the maintenance head; rejecting (/reject) requires a reason.
+ * P1/P2 escalates to leadership; P3–P5 is approved during validation and
+ * routed straight to the scoped maintenance head without another approval.
  */
 export async function POST(
   req: NextRequest,
@@ -41,6 +41,17 @@ export async function POST(
         categoryName: cat.name,
         ...(cat.headUid ? { categoryHeadUid: cat.headUid } : {}),
       };
+    }
+
+    // Resolve the dispatch owner up front for routine issues. The transition
+    // uses this UID to record the maintenance-head handoff atomically with the
+    // P3–P5 validation; higher priorities remain in leadership approval.
+    if (body.priority >= 3) {
+      const issueSnap = await adminDb().doc(`issues/${id}`).get();
+      if (issueSnap.exists) {
+        const headUid = await resolveMaintenanceHead(adminDb(), issueSnap.data() ?? {});
+        if (headUid) preParsed = { ...preParsed, maintenanceHeadUid: headUid };
+      }
     }
 
     // Use bodySchema for validation; preParsed can have extra server-only fields

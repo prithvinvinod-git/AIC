@@ -698,10 +698,9 @@ export async function applyTransition(
           }
         }
 
-        // Every validated issue lands on its priority band owner for an
-        // explicit approve/reject decision: P1 → Principal, P2 → HOD,
-        // P3–P5 → Dept Validator. Approving then routes to the maintenance
-        // head — validation never auto-routes straight to dispatch.
+        // P1/P2 require a separate leadership decision; safety alerts retain
+        // their dedicated review path. Routine P3–P5 work is approved by the
+        // validator during triage and routes directly to maintenance.
         const band = escalationBand(priority);
         const reviewerLabel =
           band === "principal"
@@ -711,7 +710,6 @@ export async function applyTransition(
               : band === "validator"
                 ? "the Dept Validator"
                 : "leadership";
-        finalStatus = "ESCALATED";
 
         // Build timeline note with priority/category changes
         const changeParts: string[] = [];
@@ -737,20 +735,73 @@ export async function applyTransition(
             }
           )
         );
-        steps.push(
-          timelineEntry(
-            "VALIDATED",
-            "ESCALATED",
-            actor,
-            `Sent to ${reviewerLabel} for P${priority} approval`,
-            true
-          )
-        );
-        patches.escalation = {
-          required: true,
-          status: "pending",
-          ...(isHazardIssue(issue) ? { safetyHazard: true } : {}),
-        };
+
+        if (band === "validator" && !isHazardIssue(issue)) {
+          // Validator validation is the decision for P3–P5. Record that
+          // approval once and route onward; do not create a self-approval
+          // queue entry. With no active maintenance head, keep it APPROVED
+          // for the existing manual dispatch fallback.
+          patches.escalation = {
+            required: false,
+            status: "confirmed",
+            reviewedBy: { uid: actor.uid, name: actor.name },
+            reviewedAt: nowIso(),
+            note: "Approved during validator triage",
+            ...(isHazardIssue(issue) ? { safetyHazard: true } : {}),
+          };
+          const routing = patches.routing ?? issue.routing ?? {
+            categoryId: "",
+            categoryName: "",
+            teamId: "",
+            staff: [],
+          };
+          finalStatus = input.maintenanceHeadUid ? "ROUTED" : "APPROVED";
+          steps.push(
+            timelineEntry(
+              "VALIDATED",
+              "APPROVED",
+              actor,
+              `Approved during validator triage at P${priority}`,
+              false
+            )
+          );
+          if (input.maintenanceHeadUid) {
+            patches.routing = {
+              categoryId: routing.categoryId || "",
+              categoryName: routing.categoryName || "",
+              teamId: routing.teamId || "",
+              staff: routing.staff || [],
+              maintenanceHeadUid: input.maintenanceHeadUid,
+              categoryHeadUid: input.categoryHeadUid || routing.categoryHeadUid,
+              note: routing.note,
+            };
+            steps.push(
+              timelineEntry(
+                "APPROVED",
+                "ROUTED",
+                actor,
+                "Auto-routed to maintenance head on validation",
+                true
+              )
+            );
+          }
+        } else {
+          finalStatus = "ESCALATED";
+          steps.push(
+            timelineEntry(
+              "VALIDATED",
+              "ESCALATED",
+              actor,
+              `Sent to ${reviewerLabel} for P${priority} approval`,
+              true
+            )
+          );
+          patches.escalation = {
+            required: true,
+            status: "pending",
+            ...(isHazardIssue(issue) ? { safetyHazard: true } : {}),
+          };
+        }
         break;
       }
       case "REJECTED": {

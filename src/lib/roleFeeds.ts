@@ -9,6 +9,7 @@ export interface RoleFeed {
   subtitle: string;
   ctaLabel: string;
   ctaHref: string;
+  maxItems?: number;
   params?: { status?: string; mine?: boolean };
   pick?: (issues: Issue[]) => Issue[];
   emptyTitle: string;
@@ -30,15 +31,13 @@ export function feedFor(role: Role, department?: string): RoleFeed {
       };
     case "validator":
       return {
-        title: "Escalations to approve",
-        subtitle: `P3–P5 issues from ${department || "your department"} awaiting your approval.`,
-        ctaLabel: "Open approvals",
-        ctaHref: "/approvals",
-        params: { status: "ESCALATED" },
-        emptyTitle: "No escalations pending",
-        emptyBody: "Validated P3–P5 issues from your department will appear here for your approval.",
-        pick: (issues) =>
-          issues.filter((i) => canApproveEscalation("validator", i.priority)),
+        title: "Department issues",
+        subtitle: `Latest issues from ${department || "your department"} across all workflow states.`,
+        ctaLabel: "Open validator board",
+        ctaHref: "/board",
+        maxItems: 100,
+        emptyTitle: "No department issues",
+        emptyBody: "Issues from every workflow state in your department will appear here.",
       };
     case "hod":
       return {
