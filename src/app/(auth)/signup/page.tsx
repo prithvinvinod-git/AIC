@@ -229,13 +229,13 @@ export default function SignupPage() {
 
   return (
     <>
-    <div className="card w-full">
-      <h2 className="font-display text-xl font-semibold text-ink">Create your account</h2>
-      <p className="mt-1 text-sm text-slate">Report issues and track their resolution.</p>
+    <div className="card w-full max-w-md max-md:!p-3">
+      <h2 className="font-display text-xl max-md:text-base font-semibold text-ink">Create your account</h2>
+      <p className="mt-1 text-sm max-md:text-xs text-slate">Report issues and track their resolution.</p>
 
       {signupMethod === "email" ? (
-      <div className="mt-5 rounded-2xl border border-silver px-10 py-8">
-        <form onSubmit={submit} className="flex flex-col gap-3">
+      <div className="mt-5 rounded-2xl border border-silver px-10 py-8 max-md:px-4 max-md:py-3">
+        <form onSubmit={submit} className="flex flex-col gap-3 max-md:gap-2">
           <div>
             <label className="label" htmlFor="name">
               Full name
@@ -243,7 +243,7 @@ export default function SignupPage() {
             <input
               id="name"
               required
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               placeholder="Your name"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -257,7 +257,7 @@ export default function SignupPage() {
               id="email"
               type="email"
               required
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               placeholder="you@campus.edu"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -270,7 +270,7 @@ export default function SignupPage() {
             <select
               id="college"
               required
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               value={college}
               onChange={(e) => {
                 const c = e.target.value as College;
@@ -293,7 +293,7 @@ export default function SignupPage() {
             <select
               id="department"
               required
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               value={department}
               disabled={!college}
               onChange={(e) => setDepartment(e.target.value)}
@@ -316,30 +316,30 @@ export default function SignupPage() {
               type="password"
               required
               minLength={6}
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               placeholder="At least 6 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </div>
 
-          {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+          {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm max-md:text-xs text-danger">{error}</p>}
 
-          <button type="submit" disabled={busy} className="btn btn-brand btn-lg w-full">
+          <button type="submit" disabled={busy} className="btn btn-brand btn-lg w-full text-white! font-bold! max-md:!text-xs max-md:!px-3 max-md:!py-1.5">
             {busy ? "Creating account…" : "Create account"}
           </button>
         </form>
       </div>
       ) : (
-      <div className="mt-5 rounded-2xl border border-silver px-10 py-8">
+      <div className="mt-5 rounded-2xl border border-silver px-10 py-8 max-md:px-4 max-md:py-3">
         <h3 className="font-display text-base font-semibold text-ink">Create an account with phone OTP</h3>
         <p className="mt-1 text-sm text-slate">Verify your phone by SMS, then use it to sign in without a password.</p>
-        <div className="mt-4 flex flex-col gap-3">
+        <div className="mt-4 flex flex-col gap-3 max-md:mt-2 max-md:gap-2">
           <div>
             <label className="label" htmlFor="phone-signup-name">Full name</label>
             <input
               id="phone-signup-name"
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               placeholder="Your name"
               value={phoneName}
               onChange={(event) => setPhoneName(event.target.value)}
@@ -351,7 +351,7 @@ export default function SignupPage() {
             <label className="label" htmlFor="phone-signup-college">College</label>
             <select
               id="phone-signup-college"
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               value={phoneCollege}
               onChange={(event) => {
                 setPhoneCollege(event.target.value as College);
@@ -368,7 +368,7 @@ export default function SignupPage() {
             <label className="label" htmlFor="phone-signup-department">Department</label>
             <select
               id="phone-signup-department"
-              className="input"
+              className="input max-md:!py-1.5 max-md:!text-xs"
               value={phoneDepartment}
               disabled={busy || !phoneCollege}
               onChange={(event) => setPhoneDepartment(event.target.value)}
@@ -392,14 +392,14 @@ export default function SignupPage() {
       </div>
       )}
 
-      <div className="mt-4 flex items-center gap-3 text-xs text-stone">
+      <div className="mt-4 max-md:mt-2 flex items-center gap-3 text-xs text-stone">
         <span className="h-px flex-1 bg-silver" aria-hidden />
         or
         <span className="h-px flex-1 bg-silver" aria-hidden />
       </div>
 
-      <div className="relative mt-4">
-        <button type="button" onClick={() => void submitGoogle()} disabled={busy} className={`btn btn-secondary btn-lg w-full max-md:whitespace-normal ${showGoogleGlow ? "animate-google-glow" : ""}`}>
+      <div className="relative mt-4 max-md:mt-2">
+        <button type="button" onClick={() => void submitGoogle()} disabled={busy} className={`btn btn-secondary btn-lg h-[50px] w-full max-md:h-[30px] max-md:!text-xs max-md:!px-3 max-md:!py-1.5 max-md:whitespace-normal ${showGoogleGlow ? "animate-google-glow" : ""}`}>
           <GoogleIcon />
           Continue with Google
         </button>
@@ -429,12 +429,12 @@ export default function SignupPage() {
           setSignupMethod((method) => (method === "email" ? "phone" : "email"));
           setError(null);
         }}
-        className="btn btn-secondary btn-lg mt-3 w-full"
+        className="btn btn-secondary btn-lg mt-3 h-[50px] max-md:mt-2 max-md:h-[30px] w-full max-md:!text-xs max-md:!px-3 max-md:!py-1.5"
       >
         {signupMethod === "email" ? "Sign up with phone" : "Sign up with email"}
       </button>
 
-      <Link href="/login" className="btn btn-ghost btn-lg mt-3 w-full">
+      <Link href="/login" className="btn btn-ghost btn-lg mt-3 h-[50px] max-md:mt-2 max-md:h-[30px] w-full max-md:!text-xs max-md:!px-3 max-md:!py-1.5">
         Already registered? Sign in
       </Link>
     </div>

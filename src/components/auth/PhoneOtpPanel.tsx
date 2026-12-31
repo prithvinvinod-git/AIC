@@ -163,7 +163,7 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
               <select
                 id={`country-code-${reactId}`}
                 aria-label="Country code"
-                className="input !w-[88px] shrink-0 px-2 text-center text-sm max-md:!w-[82px]"
+                className="input !w-[88px] shrink-0 px-2 text-center text-sm max-md:!w-[82px] max-md:!py-1.5 max-md:!text-xs"
                 value={countryCode}
                 onChange={(event) => setCountryCode(event.target.value)}
                 disabled={disabled || busy}
@@ -175,7 +175,7 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel-national"
-                className="input min-w-0 flex-1"
+                className="input min-w-0 flex-1 max-md:!py-1.5 max-md:!text-xs"
                 placeholder="9876543210"
                 value={phone}
                 onChange={(event) => setPhone(event.target.value.replace(/[^\d\s()+-]/g, ""))}
@@ -189,7 +189,7 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
             id={recaptchaButtonId}
             type="submit"
             disabled={disabled || busy}
-            className="btn btn-brand btn-lg w-full"
+            className="btn btn-brand btn-lg w-full max-md:!text-xs max-md:!px-3 max-md:!py-1.5"
           >
             {busy ? "Sending code…" : "Send verification code"}
           </button>
@@ -211,7 +211,7 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
                 autoComplete="one-time-code"
                 pattern="[0-9]{6}"
                 maxLength={6}
-                className="input text-center tracking-[0.3em]"
+                className="input text-center tracking-[0.3em] max-md:!py-1.5 max-md:!text-xs"
                 placeholder="123456"
                 value={code}
                 onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -219,7 +219,7 @@ export default function PhoneOtpPanel({ onVerified, disabled = false }: PhoneOtp
                 required
               />
             </div>
-            <button type="submit" disabled={disabled || busy} className="btn btn-brand btn-lg w-full">
+            <button type="submit" disabled={disabled || busy} className="btn btn-brand btn-lg w-full max-md:!text-xs max-md:!px-3 max-md:!py-1.5">
               {busy ? "Verifying…" : "Verify code and continue"}
             </button>
           </form>
