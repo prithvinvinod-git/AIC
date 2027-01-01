@@ -18,7 +18,7 @@ const ROLE_FEEDS: Record<Role, string[]> = {
   reporter: ["/api/issues?mine=true"],
   validator: ["/api/issues"],
   hod: ["/api/issues?status=ESCALATED"],
-  principal: ["/api/issues?status=ESCALATED"],
+  principal: ["/api/issues?approvalQueue=true", "/api/issues?status=ESCALATED"],
   maintenance: ["/api/issues"],
   purchase: ["/api/issues"],
   admin: ["/api/issues"],

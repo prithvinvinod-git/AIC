@@ -113,7 +113,7 @@ export async function notifyRole(
 
 /** Compact notification body creator used across transition handlers. */
 export function notifyRecipientsForIssue(issue: Issue, oldStatus: string, newStatus: string) {
-  const link = `/issues/${issue.id}`;
+  const link = issue.id ? `/issues/${issue.id}` : "/issues";
   const recipients: { uid: string; input: NotificationInput }[] = [];
 
   const toReporter = (title: string, body: string) =>

@@ -7,6 +7,7 @@ import { canApproveEscalation, escalationBand, escalationReviewerLabel } from ".
 import { notify, notifyRole } from "./notifications";
 import { isHazardIssue } from "./hazard";
 import { serverCached } from "./serverCache";
+import { isPendingPrincipalRequirement } from "./requirements";
 import type {
   AppConfig,
   Issue,
@@ -347,10 +348,10 @@ export const TRANSITION_RULES: Record<IssueStatus, TransitionRule[]> = {
         if (!input.note || input.note.trim().length < 5)
           return "A closure report is required.";
         const unresolved = (Array.isArray(issue.requirements) ? issue.requirements : []).filter(
-          (r) => r.needsApproval && !r.resolved
+          isPendingPrincipalRequirement
         );
         if (unresolved.length > 0)
-          return `${unresolved.length} approval-flagged requirement(s) have not been approved by the purchase team yet. Approve or resubmit them before completing this job.`;
+          return `${unresolved.length} requirement(s) are still awaiting Principal approval. They must be approved (or rejected and handled) by the Principal before completing this job.`;
         return null;
       },
     },
@@ -644,7 +645,7 @@ export async function applyTransition(
     const ref = db.doc(`issues/${issueId}`);
     const snap = await tx.get(ref);
     if (!snap.exists) throw new MachineError("Issue not found.", 404);
-    const issue = snap.data() as Issue;
+    const issue: Issue = { ...(snap.data() as Issue), id: snap.id };
 
     const scopeError = actorScopeError(issue, actor);
     if (scopeError) throw new MachineError(scopeError, 403);
@@ -1088,7 +1089,7 @@ export async function applyTransition(
       "counters.timelineCount": FieldValue.increment(steps.length || 1),
     });
 
-    return { ...issue, ...patches, status: finalStatus } as Issue;
+    return { ...issue, ...patches, id: issueId, status: finalStatus } as Issue;
   });
 }
 
@@ -1109,7 +1110,7 @@ export async function escalateForSafety(
   const db = opts.db || adminDb();
   const snap = await db.doc(`issues/${issueId}`).get();
   if (!snap.exists) return null;
-  const issue = snap.data() as Issue;
+  const issue: Issue = { ...(snap.data() as Issue), id: snap.id };
   if (issue.status !== "NEW") return null;
   const flags = (issue.aiSuggestion?.safetyFlags || []).filter(Boolean);
   if (!flags.length) return null;

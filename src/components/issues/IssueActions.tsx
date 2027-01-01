@@ -7,6 +7,16 @@ import { api } from "@/lib/clientApi";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useActionError } from "@/components/ui/Toast";
 import { RequirementCheck } from "@/components/issues/RequirementCheck";
+import RequirementDetailModal from "@/components/issues/RequirementDetailModal";
+import { RequirementStatusBadge } from "@/components/issues/RequirementStatusBadge";
+import { RequirementApprovalControls } from "@/components/purchases/RequirementApprovalControls";
+import { useOptimisticRequirements } from "@/hooks/useOptimisticRequirements";
+import { usePurchaseLimit } from "@/hooks/usePurchaseLimit";
+import {
+  isPendingPrincipalRequirement,
+  isRejectedRequirement,
+  isRequirementLocked,
+} from "@/lib/requirements";
 import { canApproveEscalation } from "@/lib/escalationBand";
 import {
   CategoryHeadPickerFields,
@@ -330,7 +340,7 @@ function MaintenanceComplete({ issue, onChanged }: { issue: Issue; onChanged: ()
   const [blockReason, setBlockReason] = useState("");
   const [busy, setBusy] = useState(false);
   const { showError, errorEl } = useActionError();
-  const unresolvedApproval = issue.requirements.filter((r) => !r.resolved && r.needsApproval).length;
+  const unresolvedApproval = (issue.requirements ?? []).filter(isPendingPrincipalRequirement).length;
 
   const complete = useCallback(async () => {
     setBusy(true);
@@ -373,8 +383,8 @@ function MaintenanceComplete({ issue, onChanged }: { issue: Issue; onChanged: ()
       />
       {unresolvedApproval > 0 && (
         <p className="text-xs text-warning">
-          {unresolvedApproval} approval-flagged requirement(s) unresolved — the job can&apos;t be completed until the
-          purchase team approves them.
+          {unresolvedApproval} requirement(s) awaiting Principal approval — the job can&apos;t be completed until the
+          Principal approves them.
         </p>
       )}
       <div className="flex gap-2">
@@ -721,24 +731,34 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
   const [item, setItem] = useState("");
   const [qty, setQty] = useState("1");
   const [needsApproval, setNeedsApproval] = useState(false);
-  const [localReqs, setLocalReqs] = useState<Requirement[]>(issue.requirements);
+  const [editingReq, setEditingReq] = useState<Requirement | null>(null);
   const { showError, errorEl } = useActionError();
-  const canEdit = claims && ["maintenance", "admin"].includes(claims.role);
-  const canRemove =
-    claims?.role === "admin" ||
-    (claims?.role === "maintenance" && !!user && issue.routing?.staff?.some((s) => s.uid === user.uid));
   const closed = issue.status === "CLOSED";
+  const canEdit =
+    !closed && !!claims && ["maintenance", "purchase", "admin"].includes(claims.role);
+  const canRemove =
+    !closed &&
+    (claims?.role === "admin" ||
+      claims?.role === "purchase" ||
+      (claims?.role === "maintenance" && !!user && issue.routing?.staff?.some((s) => s.uid === user.uid)));
+  const isPrincipalApprover = !!claims && ["principal", "admin"].includes(claims.role) && !closed;
+  const purchaseLimit = usePurchaseLimit();
+  const { getReq, patchReq } = useOptimisticRequirements({
+    limit: purchaseLimit,
+    actorUid: user?.uid,
+    actorName: user?.displayName || claims?.name || "User",
+    onSynced: onChanged,
+  });
+  const reqs = (issue.requirements ?? []).map((r) => getReq(issue, r));
 
   const add = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
       try {
-        const res = await api<{ requirement: Requirement }>(`/api/issues/${issue.id}/requirements`, {
+        await api<{ requirement: Requirement }>(`/api/issues/${issue.id}/requirements`, {
           method: "POST",
           body: JSON.stringify({ item, qty: Number(qty) || 1, needsApproval }),
         });
-        // Optimistic add
-        setLocalReqs((prev) => [...prev, res.requirement]);
         setItem("");
         setQty("1");
         setNeedsApproval(false);
@@ -752,144 +772,128 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
 
   const remove = useCallback(
     async (r: Requirement) => {
-      if (!r.id) return;
-      // Optimistic remove
-      const prevReqs = localReqs;
-      setLocalReqs((prev) => prev.filter((x) => x.id !== r.id));
+      if (!r.id || isRequirementLocked(r)) return;
       try {
         await api(`/api/issues/${issue.id}/requirements/${r.id}`, { method: "DELETE" });
         onChanged();
-      } catch {
-        // Revert on failure
-        setLocalReqs(prevReqs);
-        showError("Failed to remove requirement.");
-      }
-    },
-    [issue.id, localReqs, onChanged, showError]
-  );
-
-  const toggle = useCallback(
-    async (r: Requirement) => {
-      if (!r.id) return;
-      const newResolved = !r.resolved;
-      // Optimistic toggle
-      setLocalReqs((prev) =>
-        prev.map((x) => (x.id === r.id ? { ...x, resolved: newResolved } : x))
-      );
-      try {
-        await api(`/api/issues/${issue.id}/requirements/${r.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ resolved: newResolved }),
-        });
-        onChanged();
-      } catch {
-        // Revert on failure
-        setLocalReqs((prev) =>
-          prev.map((x) => (x.id === r.id ? { ...x, resolved: r.resolved } : x))
-        );
-        showError("Failed to update requirement.");
-      }
-    },
-    [issue.id, localReqs, onChanged, showError]
-  );
-
-  const resubmit = useCallback(
-    async (r: Requirement) => {
-      if (!r.id) return;
-      try {
-        await api(`/api/issues/${issue.id}/requirements/${r.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ item: r.item, qty: r.qty }),
-        });
-        onChanged();
-      } catch {
-        showError("Failed to resubmit requirement.");
+      } catch (e) {
+        showError(e);
       }
     },
     [issue.id, onChanged, showError]
   );
 
+  const toggle = useCallback(
+    (r: Requirement) => {
+      if (!canEdit || !r.id || isRequirementLocked(r)) return;
+      if (r.resolved) {
+        void patchReq(issue, r, { resolved: false });
+        return;
+      }
+      // Ticking opens the detail modal (qty, unit price, total, Approval).
+      setEditingReq(r);
+    },
+    [canEdit, issue, patchReq]
+  );
+
   return (
     <div className="card">
       <p className="font-medium text-graphite">Requirements</p>
-      {localReqs.length === 0 ? (
+      {reqs.length === 0 ? (
         <p className="mt-2 text-sm text-slate">No requirements logged yet.</p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-1.5">
-          {localReqs.map((r, i) => {
-            const isApproval = !!r.needsApproval;
-            const isApprovalApproved = isApproval && r.approvalStatus === "approved";
-            const isApprovalRejected = isApproval && r.approvalStatus === "rejected";
-            const toggleable = canEdit && !isApproval;
+        <ul className="mt-3 flex flex-col gap-2">
+          {reqs.map((r, i) => {
+            const locked = !canEdit || isRequirementLocked(r) || !r.id;
+            const isRejected = isRejectedRequirement(r);
+            const pendingPrincipal = isPendingPrincipalRequirement(r);
             return (
-              <li key={`${(r as Requirement & { id?: string }).id || i}`} className="flex items-center gap-2 text-sm">
-                {toggleable ? (
-                  <RequirementCheck
-                    checked={r.resolved}
-                    onToggle={() => void toggle(r)}
-                    title={r.resolved ? "Mark as unresolved" : "Mark as resolved"}
-                  />
-                ) : (
-                  <RequirementCheck
-                    checked={r.resolved}
-                    disabled
-                    title={r.resolved ? "Resolved" : "Unresolved"}
-                  />
+              <li key={r.id || i} className="text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  {locked ? (
+                    <RequirementCheck
+                      checked={r.resolved}
+                      disabled
+                      title={
+                        isRejected
+                          ? "Rejected — use Resubmit to edit and resend"
+                          : pendingPrincipal
+                            ? "Awaiting Principal approval"
+                            : r.approvalStatus === "approved"
+                              ? "Approved by Principal"
+                              : r.resolved
+                                ? "Resolved"
+                                : "Unresolved"
+                      }
+                    />
+                  ) : (
+                    <RequirementCheck
+                      checked={r.resolved}
+                      onToggle={() => toggle(r)}
+                      title={
+                        r.resolved
+                          ? "Mark as unresolved"
+                          : isRejected
+                            ? "Edit and resubmit"
+                            : "Enter price & resolve"
+                      }
+                    />
+                  )}
+                  <span className={`min-w-0 flex-1 ${r.resolved ? "text-slate line-through" : "text-graphite"}`}>
+                    {r.item} ×{r.qty}
+                    {r.price != null && r.price > 0 && (
+                      <span className="ml-1 text-xs text-slate">(₹{r.price}/unit)</span>
+                    )}
+                  </span>
+                  <RequirementStatusBadge requirement={r} />
+                  {isRejected && canEdit && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-accent hover:underline"
+                      onClick={() => setEditingReq(r)}
+                    >
+                      Resubmit
+                    </button>
+                  )}
+                  {canRemove && !isRequirementLocked(r) && (
+                    <button
+                      type="button"
+                      onClick={() => void remove(r)}
+                      aria-label={`Remove requirement ${r.item}`}
+                      title="Remove requirement"
+                      className="ml-auto rounded p-0.5 text-slate transition-colors hover:bg-danger-soft hover:text-danger"
+                    >
+                      <X className="h-[14px] w-[14px]" aria-hidden />
+                    </button>
+                  )}
+                </div>
+                {isRejected && r.rejectReason && (
+                  <p className="mt-1 pl-7 text-xs text-danger">Reason: {r.rejectReason}</p>
                 )}
-                <span className={r.resolved ? "text-slate line-through" : "text-graphite"}>
-                  {r.item} ×{r.qty}
-                  {isApproval &&
-                    (isApprovalApproved ? (
-                      <span
-                        className="ml-1 rounded bg-success-soft px-1.5 py-0.5 text-[10px] font-medium text-success"
-                        title={r.approvalBy?.name ? `Approved by ${r.approvalBy.name}` : "Approved"}
-                      >
-                        Approved · ₹{r.price ?? 0}
-                      </span>
-                    ) : isApprovalRejected ? (
-                      <span
-                        className="ml-1 rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-medium text-danger"
-                        title={r.rejectReason || "Rejected"}
-                      >
-                        Rejected
-                      </span>
-                    ) : (
-                      <span className="ml-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                        {r.seniorApprovalRequired ? "Awaiting senior approval" : "Awaiting approval"}
-                      </span>
-                    ))}
-                </span>
-                {isApprovalRejected && canEdit && (
-                  <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => void resubmit(r)}>
-                    Resubmit
-                  </button>
-                )}
-                {canRemove && !isApproval && (
-                  <button
-                    type="button"
-                    onClick={() => void remove(r)}
-                    aria-label={`Remove requirement ${r.item}`}
-                    title="Remove requirement"
-                    className="ml-auto rounded p-0.5 text-slate transition-colors hover:bg-danger-soft hover:text-danger"
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden />
-                  </button>
+                {isPrincipalApprover && pendingPrincipal && (
+                  <div className="mt-2 pl-7">
+                    <RequirementApprovalControls
+                      issueId={issue.id ?? ""}
+                      requirement={r}
+                      onDone={onChanged}
+                    />
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
       )}
-      {canEdit && !closed && (
+      {canEdit && (
         <form onSubmit={(e) => void add(e)} className="mt-3 flex flex-col gap-2 border-t border-silver pt-3">
           <div className="grid grid-cols-[1fr_64px] gap-2">
             <input className="input col-span-4" placeholder="e.g. LED tube replacement" required minLength={2} value={item} onChange={(e) => setItem(e.target.value)} />
-            <input className="input col-span-1" type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} />
+            <input className="input col-span-1" type="number" min={1} value={qty} onChange={(e) => setQty(e.target.value)} />
           </div>
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-slate">
               <input type="checkbox" checked={needsApproval} onChange={(e) => setNeedsApproval(e.target.checked)} />
-              Approval
+              Needs Principal approval
             </label>
             <button type="submit" className="btn btn-primary btn-sm">
               Add
@@ -898,6 +902,19 @@ export function RequirementsPanel({ issue, onChanged }: { issue: Issue; onChange
         </form>
       )}
       {errorEl}
+      {editingReq && (
+        <RequirementDetailModal
+          key={editingReq.id ?? editingReq.item}
+          open
+          onClose={() => setEditingReq(null)}
+          onSave={(values) => {
+            void patchReq(issue, editingReq, values);
+          }}
+          requirement={editingReq}
+          canEdit={canEdit}
+          purchaseLimit={purchaseLimit}
+        />
+      )}
     </div>
   );
 }

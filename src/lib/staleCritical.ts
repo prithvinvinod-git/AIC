@@ -57,7 +57,7 @@ export async function runStaleCriticalScan(): Promise<number> {
   const candidates: { id: string; issue: Issue }[] = [];
 
   for (const doc of snap.docs) {
-    const issue = doc.data() as Issue;
+    const issue = { ...(doc.data() as Issue), id: doc.id };
     // W-21: `priority` `0` means "reporter never chose one" — treat it as
     // unset, not critical. Only genuinely flagged P1–2 issues escalate.
     const prio = issue.priority ?? 0;

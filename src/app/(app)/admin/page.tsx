@@ -283,6 +283,7 @@ function UsersTab() {
         ))}
       </div>
 
+      {!isPrincipal && (
       <form onSubmit={addUser} className="card grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <input className="input" placeholder="Name" required value={name} onChange={(e) => setName(e.target.value)} />
         <input className="input" placeholder="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -368,6 +369,7 @@ function UsersTab() {
           </select>
         )}
       </form>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative min-w-0 flex-1 sm:max-w-sm">
@@ -457,8 +459,9 @@ function UsersTab() {
                         : u.department || "—"}</td>
                   <td className="w-[14%] max-md:hidden border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <select
-                      className="input w-full py-1 text-xs max-md:py-0.5 max-md:text-[11px]"
+                      className="input w-full py-1 text-xs max-md:py-0.5 max-md:text-[11px] disabled:cursor-not-allowed disabled:opacity-60"
                       value={u.role}
+                      disabled={isPrincipal}
                       onChange={(e) => void updateUser(u.uid || "", { role: e.target.value as Role })}
                     >
                       {assignableRoles.map((r) => (
@@ -471,8 +474,9 @@ function UsersTab() {
                   <td className="w-[22%] max-md:hidden border-b border-silver px-[12px] py-[10px] max-md:px-[10px] max-md:py-[6px]">
                     <div className="flex items-center justify-end gap-2">
                       <button
-                        className={`btn btn-sm max-md:px-2 max-md:py-1 max-md:text-[11px] ${u.isActive ? "btn-ghost" : "btn-danger"}`}
+                        className={`btn btn-sm max-md:px-2 max-md:py-1 max-md:text-[11px] disabled:cursor-not-allowed disabled:opacity-60 ${u.isActive ? "btn-ghost" : "btn-danger"}`}
                         style={!u.isActive ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
+                        disabled={isPrincipal && u.role === "admin"}
                         onClick={() => void updateUser(u.uid || "", { isActive: !u.isActive })}
                       >
                         {u.isActive ? "Active" : "Disabled"}
@@ -538,8 +542,9 @@ function UsersTab() {
           <label className="block">
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">Role</span>
             <select
-              className="input w-full"
+              className="input w-full disabled:cursor-not-allowed disabled:opacity-60"
               value={selectedUser?.role}
+              disabled={isPrincipal}
               onChange={(e) => selectedUser?.uid && void updateUser(selectedUser.uid, { role: e.target.value as Role })}
             >
               {assignableRoles.map((r) => (
@@ -552,8 +557,9 @@ function UsersTab() {
           <label className="block">
             <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">College</span>
             <select
-              className="input w-full"
+              className="input w-full disabled:cursor-not-allowed disabled:opacity-60"
               value={selectedUser?.college || ""}
+              disabled={isPrincipal}
               onChange={(e) => {
                 if (!selectedUser?.uid) return;
                 const next = e.target.value;
@@ -598,8 +604,9 @@ function UsersTab() {
             <label className="block">
               <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">Category</span>
               <select
-                className="input w-full"
+                className="input w-full disabled:cursor-not-allowed disabled:opacity-60"
                 value={selectedUser?.categoryId || ""}
+                disabled={isPrincipal}
                 onChange={(e) => selectedUser?.uid && void updateUser(selectedUser.uid, { categoryId: e.target.value })}
               >
                 <option value="">—</option>
@@ -614,8 +621,9 @@ function UsersTab() {
             <label className="block">
               <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate">Department</span>
               <select
-                className="input w-full"
+                className="input w-full disabled:cursor-not-allowed disabled:opacity-60"
                 value={selectedUser?.department || ""}
+                disabled={isPrincipal}
                 onChange={(e) => selectedUser?.uid && void updateUser(selectedUser.uid, { department: e.target.value })}
               >
                 <option value="">—</option>
@@ -628,11 +636,17 @@ function UsersTab() {
               </select>
             </label>
           )}
+          {isPrincipal && (
+            <p className="text-xs text-slate">
+              You can only enable or disable non-admin accounts. Contact an admin to change user details.
+            </p>
+          )}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              className={`btn btn-sm flex-1 ${selectedUser?.isActive ? "btn-ghost" : "btn-danger"}`}
+              className={`btn btn-sm flex-1 disabled:cursor-not-allowed disabled:opacity-60 ${selectedUser?.isActive ? "btn-ghost" : "btn-danger"}`}
               style={selectedUser?.isActive === false ? { background: "var(--color-danger)", color: "#fff", boxShadow: "none", transform: "none" } : {}}
+              disabled={isPrincipal && selectedUser?.role === "admin"}
               onClick={() => selectedUser?.uid && void updateUser(selectedUser.uid, { isActive: !selectedUser.isActive })}
             >
               {selectedUser?.isActive ? "Disable account" : "Enable account"}
@@ -1818,7 +1832,7 @@ function ConfigTab() {
             value={config.purchaseApprovalLimit ?? 0}
             onChange={(e) => setConfig({ ...config, purchaseApprovalLimit: Number(e.target.value) })}
           />
-          <p className="mt-1 text-xs text-slate">Purchases above this total need HOD/Principal approval.</p>
+          <p className="mt-1 text-xs text-slate">Requirements with Approval ticked or above this total need Principal approval.</p>
         </div>
       </div>
       <label className="flex items-center gap-2 text-sm text-slate">

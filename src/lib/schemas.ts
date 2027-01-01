@@ -54,30 +54,29 @@ export const statusTransitionSchema = z.object({
 });
 
 export const requirementSchema = z.object({
-  item: z.string().min(2, "Requirement item is required"),
-  qty: z.number().int().min(1).default(1),
+  item: z.string().trim().min(2, "Requirement item is required"),
+  qty: z.number().min(1, "Quantity must be at least 1").default(1),
   needsApproval: z.boolean().default(false),
   resolved: z.boolean().default(false),
+  price: z.number().min(0, "Unit price cannot be negative").optional(),
 });
 
-export const resolveRequirementSchema = z.object({
-  resolved: z.boolean(),
-});
+/** Modal Save / tick payload on an existing requirement. */
+export const updateRequirementSchema = z
+  .object({
+    item: z.string().trim().min(2, "Item name must be at least 2 characters").optional(),
+    qty: z.number().min(1, "Quantity must be at least 1").optional(),
+    price: z.number().min(0, "Unit price cannot be negative").optional(),
+    needsApproval: z.boolean().optional(),
+    resolved: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+    message: "Provide at least one field to update.",
+  });
 
-/** Edit a requirement (item/qty) — used to resubmit a rejected approval request. */
-export const editRequirementSchema = z.object({
-  item: z.string().min(2).optional(),
-  qty: z.number().int().min(0).optional(),
-});
-
-/** Purchase team approving a needsApproval requirement with a unit price. */
+/** Principal approving a flagged/over-limit requirement (optional price override). */
 export const approveRequirementSchema = z.object({
   price: z.number().min(0, "Price cannot be negative"),
-});
-
-/** Purchase team rejecting a needsApproval requirement with a reason. */
-export const rejectRequirementSchema = z.object({
-  reason: z.string().min(3, "A rejection reason is required"),
 });
 
 export const commentSchema = z.object({
@@ -204,7 +203,7 @@ export const purchaseLimitSchema = z.object({
   purchaseApprovalLimit: z.number().min(0, "The limit cannot be negative"),
 });
 
-/** Senior (HOD/Principal/Admin) rejecting an over-limit purchase submission. */
+/** Principal (or admin) rejecting a requirement submission. */
 export const seniorRejectRequirementSchema = z.object({
   reason: z.string().min(3, "A rejection reason at least 3 characters is required"),
 });

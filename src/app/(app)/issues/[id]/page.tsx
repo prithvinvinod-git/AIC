@@ -35,43 +35,52 @@ export default function IssueDetailPage() {
   const [showDocIdPopup, setShowDocIdPopup] = useState(false);
   const [popupPosition, setPopupPosition] = useState<{ top: number; left: number } | null>(null);
   const titleRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
 
   const canSeeDocId = claims?.role === "admin" || claims?.role === "principal";
 
   const openDocIdPopup = useCallback(() => {
-    if (titleRef.current) {
-      const rect = titleRef.current.getBoundingClientRect();
-      setPopupPosition({
-        top: rect.bottom + window.scrollY,
-        left: rect.left + window.scrollX,
-      });
-      setShowDocIdPopup(true);
+    if (!titleRef.current) return;
+    if (showDocIdPopup) {
+      setShowDocIdPopup(false);
+      return;
     }
-  }, []);
+    const rect = titleRef.current.getBoundingClientRect();
+    // `position: fixed` uses viewport coordinates — do NOT add scrollX/scrollY.
+    const approxWidth = 300;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - approxWidth - 8));
+    setPopupPosition({
+      top: rect.bottom + 6,
+      left,
+    });
+    setShowDocIdPopup(true);
+  }, [showDocIdPopup]);
 
-  // Close popup when clicking outside OR scrolling
+  // Close popup when clicking/touching outside, pressing Escape, or scrolling (any container)
   useEffect(() => {
     if (!showDocIdPopup) return;
     const handleClickOutside = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node;
-      if (
-        titleRef.current &&
-        !titleRef.current.contains(target) &&
-        !(target as Element).closest(".fixed.z-50")
-      ) {
-        setShowDocIdPopup(false);
-      }
+      if (!(event.target instanceof Node)) return;
+      const target = event.target;
+      if (titleRef.current?.contains(target)) return;
+      if (popupRef.current?.contains(target)) return;
+      setShowDocIdPopup(false);
     };
     const handleScroll = () => {
       setShowDocIdPopup(false);
     };
-    document.addEventListener("click", handleClickOutside);
-    document.addEventListener("touchstart", handleClickOutside);
-    window.addEventListener("scroll", handleScroll, { passive: true });
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowDocIdPopup(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside, { passive: true });
+    window.addEventListener("scroll", handleScroll, { passive: true, capture: true });
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("click", handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("touchstart", handleClickOutside);
-      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("scroll", handleScroll, { capture: true });
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [showDocIdPopup]);
 
@@ -170,27 +179,28 @@ export default function IssueDetailPage() {
               >
                 {issue.title}
               </button>
-              {showDocIdPopup && popupPosition && (
+              {showDocIdPopup && popupPosition && issue.id && (
                 <div
-                  className="fixed z-50 pointer-events-none"
+                  ref={popupRef}
+                  className="fixed z-50 w-fit max-w-[calc(100vw-16px)] rounded-lg border border-silver bg-white px-3 py-2 shadow-lg animate-panel-in"
                   style={{
                     top: popupPosition.top,
                     left: popupPosition.left,
                   }}
+                  role="dialog"
+                  aria-label="Issue ID"
                 >
-                  <div className="pointer-events-auto animate-panel-in rounded-lg border border-silver bg-white px-3 py-2 shadow-lg text-xs">
-                    <div className="flex items-center gap-2 text-slate">
-                      <span className="font-medium">Firestore ID:</span>
-                      <code className="font-mono bg-silver/50 px-2 py-0.5 rounded">{issue.id}</code>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm p-1.5"
-                        onClick={copyDocId}
-                        aria-label="Copy internal issue ID"
-                      >
-                        <Copy className="h-[14px] w-[14px] text-slate" />
-                      </button>
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <code className="font-mono text-xs text-ink break-all">{issue.id}</code>
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center rounded p-[4px] text-slate hover:text-accent hover:bg-silver/30 cursor-pointer"
+                      onClick={copyDocId}
+                      aria-label="Copy issue ID"
+                      title="Copy issue ID"
+                    >
+                      <Copy className="h-[14px] w-[14px]" />
+                    </button>
                   </div>
                 </div>
               )}

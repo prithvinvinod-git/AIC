@@ -5,7 +5,8 @@ import { json, parseBody, handleError } from "@/lib/api";
 import { isRateLimited } from "@/lib/rateLimit";
 import { requirementSchema } from "@/lib/schemas";
 import { notifyRole } from "@/lib/notifications";
-import { pendingCount } from "@/lib/purchase";
+import { pendingCount, seniorPendingCount, loadPurchaseLimit } from "@/lib/purchase";
+import { RequirementError, requirementTotal, roundMoney } from "@/lib/requirements";
 import type { Issue, Requirement } from "@/lib/types";
 
 const ALLOWED_ROLES = ["maintenance", "purchase", "admin"];
@@ -31,52 +32,66 @@ export async function POST(
 
     const db = adminDb();
     const ref = db.doc(`issues/${id}`);
+    const limit = await loadPurchaseLimit(db);
 
-    let issueCollege: string | undefined;
-
+    const qty = roundMoney(body.qty || 1);
+    const price = body.price !== undefined ? roundMoney(body.price) : undefined;
+    const overLimit = price !== undefined && roundMoney(qty * price) > limit;
+    const needsPrincipal = body.needsApproval || overLimit;
     const now = new Date().toISOString();
-    const requirement: Record<string, unknown> = {
+
+    const requirement: Requirement = {
       id: db.collection("ids").doc().id,
-      ...body,
-      // If needsApproval is checked, mark for Principal approval (not purchase team)
-      approvalStatus: body.needsApproval ? "pending" : undefined,
-      needsPrincipalApproval: body.needsApproval, // New flag for Principal approval routing
+      item: body.item.trim(),
+      qty,
+      needsApproval: needsPrincipal,
+      resolved: needsPrincipal ? false : Boolean(body.resolved),
       addedBy: { uid: user.uid, name: user.name },
       at: now,
     };
-    if (!body.needsApproval) {
-      delete requirement.approvalStatus;
-      delete requirement.needsPrincipalApproval;
+    if (price !== undefined) requirement.price = price;
+    if (needsPrincipal) {
+      requirement.approvalStatus = "pending";
+      requirement.needsPrincipalApproval = true;
+      requirement.submittedBy = { uid: user.uid, name: user.name };
+      requirement.submittedAt = now;
     }
+
+    let issueCollege: string | undefined;
 
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (!snap.exists) throw new Error("issue-missing");
+      if (!snap.exists) throw new RequirementError("Issue not found.", 404);
       const data = snap.data() as Issue;
-      if (data.status === "CLOSED") throw new Error("issue-closed");
+      if (data.status === "CLOSED") {
+        throw new RequirementError("This issue is closed — requirements can no longer be added.", 400);
+      }
       issueCollege = data.college;
-      const updated = [...(data.requirements || []), requirement as unknown as Requirement];
-      await tx.update(ref, {
+      const updated = [...(data.requirements || []), requirement];
+      tx.update(ref, {
         requirements: updated,
         pendingPurchaseCount: pendingCount(updated),
+        pendingSeniorApprovalCount: seniorPendingCount(updated),
         updatedAt: now,
       });
     });
 
-    // Approval-flagged requirements go to Principal; routine requirements go
-    // to the purchase team so they can track fulfillment from their queue.
-    if (body.needsApproval) {
+    // Approval-flagged / over-limit requirements go to Principal; routine
+    // requirements go to the purchase team so they can track fulfillment.
+    if (needsPrincipal) {
       void notifyRole(
         ["principal", "admin"],
         {
           type: "purchase",
           title: "Principal approval needed for requirement",
-          body: `Approval requested for ${requirement.item} ×${requirement.qty}.`,
+          body: `Approval requested for ${requirement.item} ×${requirement.qty}${
+            price !== undefined ? ` (total ₹${requirementTotal(requirement)})` : ""
+          }.`,
           link: `/issues/${id}`,
         },
         issueCollege
       );
-    } else if (user.role === "maintenance") {
+    } else if (user.role === "maintenance" || user.role === "purchase") {
       void notifyRole(
         ["purchase"],
         {
@@ -91,12 +106,6 @@ export async function POST(
 
     return json({ requirement }, 201);
   } catch (e) {
-    if (e instanceof Error && e.message === "issue-missing") {
-      return json({ error: "Issue not found." }, 404);
-    }
-    if (e instanceof Error && e.message === "issue-closed") {
-      return json({ error: "This issue is closed — requirements can no longer be added." }, 400);
-    }
     return handleError(e);
   }
 }

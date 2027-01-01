@@ -125,7 +125,7 @@ export async function sendSlaReminderEmails(): Promise<number> {
       const breached = now > deadline || sla.breachedFlags?.resolution === true;
       if (!breached && deadline - now > REMINDER_WINDOW_MS) continue;
 
-      const issue = { id: doc.id, ...data } as Issue;
+      const issue = { ...data, id: doc.id } as Issue;
       const staffUids = (issue.routing?.staff || []).map((s) => s.uid);
       const to = issue.routing?.teamId
         ? await getTeamEmails(issue.routing.teamId, staffUids)

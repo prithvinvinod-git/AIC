@@ -117,6 +117,8 @@ export function CommentsSection({ issueId, comments, onReload }: Props) {
       const newLiked = !wasLiked;
       const newLikes = wasLiked ? (c.likes || 1) - 1 : (c.likes || 0) + 1;
 
+      setLikeBusy(c.id);
+
       // Optimistic update - instant UI change
       setItems((prev) =>
         prev.map((x) => {
@@ -155,9 +157,11 @@ export function CommentsSection({ issueId, comments, onReload }: Props) {
           })
         );
         showError(e2);
+      } finally {
+        setLikeBusy(null);
       }
     },
-    [issueId, userId]
+    [issueId, userId, likeBusy, showError]
   );
 
   const lastThree = items.slice(-3);

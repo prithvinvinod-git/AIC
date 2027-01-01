@@ -9,18 +9,15 @@ import type { Role } from "@/lib/types";
 
 const db = adminDb();
 
-const READ_ROLES: Role[] = ["purchase", "admin", "principal"];
 const WRITE_ROLES: Role[] = ["admin", "principal"];
 const CACHE_KEY = "api:config:purchase-limit";
 
 /** GET /api/config/purchase-limit — current over-limit approval threshold (₹).
- *  Readable by the roles that need to render it; writable only by seniors. */
+ *  Readable by any signed-in user (workers need it for the tick modal);
+ *  writable only by admin/principal. */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const user = await requireAuth(req);
-    if (!READ_ROLES.includes(user.role)) {
-      return json({ error: "Not allowed." }, 403);
-    }
+    await requireAuth(req);
     const purchaseApprovalLimit = await serverCached(CACHE_KEY, 30_000, () =>
       loadPurchaseLimit(db)
     );

@@ -169,7 +169,10 @@ export async function api<T = unknown>(
     }
     try {
       const res = await request<T>(path, init, false);
-      if (!opts.fromQueue) await dropQueuedForWrite(path, init);
+      // Invalidate read caches + notify list hooks immediately on server
+      // confirmation — never hold cache freshness behind IndexedDB cleanup.
+      onWrite(path);
+      if (!opts.fromQueue) void dropQueuedForWrite(path, init);
       return res;
     } catch (e) {
       if (isNetworkError(e) || navigator.onLine === false) {
@@ -178,7 +181,7 @@ export async function api<T = unknown>(
       }
       if (!opts.fromQueue) {
         // Server answered (validation / permission) — terminal, drop the copy.
-        await dropWriteForMatch(path, init);
+        void dropWriteForMatch(path, init);
       }
       throw e;
     }
@@ -208,7 +211,6 @@ async function dropWriteForMatch(path: string, init: RequestInit): Promise<void>
       (body === undefined || w.init.body === body)
   );
   if (match) await dropWrite(match.id);
-  onWrite(path);
 }
 
 /** Replay the queued writes in order. Resolves once the queue is empty. */

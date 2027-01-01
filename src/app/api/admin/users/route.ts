@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
-import { requireUserManager } from "@/lib/auth";
+import { requireAdmin, requireUserManager } from "@/lib/auth";
 import { json, handleError } from "@/lib/api";
 import { serverCached, invalidateServerCache } from "@/lib/serverCache";
 
@@ -59,11 +59,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   }
 }
 
-/** DELETE /api/admin/users?uid=… — permanently remove a user (admin or principal).
+/** DELETE /api/admin/users?uid=… — permanently remove a user (admin only).
  *  Removes the Auth account, the users/ doc and their notification feed. */
 export async function DELETE(req: NextRequest): Promise<NextResponse> {
   try {
-    const admin = await requireUserManager(req);
+    const admin = await requireAdmin(req);
     const uid = req.nextUrl.searchParams.get("uid");
     if (!uid) return json({ error: "uid is required." }, 400);
     if (uid === admin.uid) return json({ error: "You cannot delete your own account." }, 400);

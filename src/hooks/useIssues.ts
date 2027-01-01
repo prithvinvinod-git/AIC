@@ -4,10 +4,13 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Issue } from "@/lib/types";
+import type { IssuesQueryParams } from "@/lib/roleFeeds";
 import { api, ApiError, NetworkError } from "@/lib/clientApi";
 import { onCacheChange } from "@/lib/offlineStore";
 
-export function useIssues(params: { status?: string; mine?: boolean; pendingSenior?: boolean } = {}) {
+export type { IssuesQueryParams };
+
+export function useIssues(params: IssuesQueryParams = {}) {
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -15,9 +18,12 @@ export function useIssues(params: { status?: string; mine?: boolean; pendingSeni
     const qs = new URLSearchParams();
     if (params.status && params.status !== "all") qs.set("status", params.status);
     if (params.mine) qs.set("mine", "true");
-    if (params.pendingSenior) qs.set("pendingSenior", "true");
-    return `/api/issues?${qs.toString()}`;
-  }, [params.status, params.mine, params.pendingSenior]);
+    if (params.pendingPrincipal) qs.set("pendingPrincipal", "true");
+    if (params.approvalQueue) qs.set("approvalQueue", "true");
+    const q = qs.toString();
+    // Keep the bare "/api/issues" key identical to AppShell's prefetch cache key.
+    return q ? `/api/issues?${q}` : "/api/issues";
+  }, [params.status, params.mine, params.pendingPrincipal, params.approvalQueue]);
 
   const reload = useCallback(async () => {
     try {

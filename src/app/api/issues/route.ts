@@ -10,6 +10,8 @@ import { createIssueSchema } from "@/lib/schemas";
 import { notifyRole } from "@/lib/notifications";
 import { incrementCategoryCount, incrementStatusCount } from "@/lib/stats";
 import { capitalizeFirst } from "@/lib/format";
+import { canApproveEscalation } from "@/lib/escalationBand";
+import { isPendingPrincipalRequirement } from "@/lib/requirements";
 import type { Issue } from "@/lib/types";
 
 const db = adminDb();
@@ -162,24 +164,32 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const status = params.get("status");
     const mine = params.get("mine") === "true";
     const board = params.get("scope") === "board";
-    const pendingSenior = params.get("pendingSenior") === "true";
+    const pendingPrincipal = params.get("pendingPrincipal") === "true";
+    const approvalQueue = params.get("approvalQueue") === "true";
 
     let query: Query = db.collection("issues");
 
-    if (pendingSenior) {
-      // Over-limit purchases awaiting a senior (HOD/Principal/Admin) decision.
-      if (!["hod", "principal", "admin"].includes(user.role)) {
-        return json({ error: "Not allowed." }, 403);
+    if (pendingPrincipal || approvalQueue) {
+      // Non-principal roles simply get an empty list (never 403 spam from
+      // unconditional hooks on shared surfaces).
+      if (user.role !== "principal" && user.role !== "admin") {
+        return json({ issues: [] });
       }
       if (user.college) query = query.where("college", "==", user.college);
-      const snap = await query.orderBy("createdAt", "desc").limit(100).get();
+      const snap = await query.orderBy("createdAt", "desc").limit(500).get();
       const issues: Issue[] = snap.docs
         .map((d) => {
           const data = d.data();
           if (!Array.isArray(data.requirements)) data.requirements = [];
           return { ...data, id: d.id } as Issue;
         })
-        .filter((i) => (i.pendingSeniorApprovalCount ?? 0) > 0);
+        .filter((i) => {
+          if (i.status === "CLOSED") return false;
+          const pendingReq = i.requirements.some(isPendingPrincipalRequirement);
+          if (pendingPrincipal) return pendingReq;
+          return (i.status === "ESCALATED" && canApproveEscalation("principal", i.priority)) || pendingReq;
+        })
+        .slice(0, 100);
       return json({ issues });
     }
 
@@ -215,11 +225,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           if (!Array.isArray(data.requirements)) data.requirements = [];
           return { ...data, id: d.id } as Issue;
         })
-        .filter(
-          (i) =>
-            (i.pendingPurchaseCount ?? 0) > 0 ||
-            i.requirements.some((r) => !r.needsApproval && !r.resolved)
-        )
+        // Purchase team sees every issue with an open requirement — routine
+        // or awaiting/rejected Principal approval — so badges match workers.
+        .filter((i) => i.requirements.some((r) => !r.resolved))
         .slice(0, 100);
       return json({ issues });
     }

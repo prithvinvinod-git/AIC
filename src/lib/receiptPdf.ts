@@ -456,10 +456,8 @@ export function buildDefinition(issue: Issue, timeline: TimelineEntry[]): TDocum
           ? "Rejected"
           : r.resolved
             ? "Resolved"
-            : r.needsApproval
-              ? r.seniorApprovalRequired
-                ? "Awaiting senior approval"
-                : "Awaiting approval"
+            : r.needsApproval || r.needsPrincipalApproval
+              ? "Awaiting Principal approval"
               : "Pending";
       reqBody.push([
         { text: r.item, fontSize: 8.5, color: INK },

@@ -104,20 +104,20 @@ export interface Requirement {
   qty: number;
   needsApproval: boolean;
   resolved: boolean;
-  /** Set only when `needsApproval` — the purchase team workflow state. */
+  /** Principal approval state for flagged/over-limit requirements. */
   approvalStatus?: "pending" | "approved" | "rejected";
-  /** Unit price entered by the purchase team when approving. */
+  /** Unit price (₹), set in the requirement detail modal or by Principal at approval. */
   price?: number;
   approvalBy?: { uid: string; name: string };
   approvalAt?: string;
   rejectReason?: string;
   rejectedBy?: { uid: string; name: string };
   rejectedAt?: string;
-  /** Set when the purchase team routes an over-limit price to a senior (HOD/Principal/Admin) for approval. */
+  /** Legacy field — over-limit items now route directly to Principal (`needsPrincipalApproval`). */
   seniorApprovalRequired?: boolean;
   submittedBy?: { uid: string; name: string };
   submittedAt?: string;
-  /** Set when the requirement is flagged for Principal approval (approval checkbox or exceeds limit). */
+  /** Set when the requirement is flagged for Principal approval (Approval checkbox or total exceeds purchaseApprovalLimit). */
   needsPrincipalApproval?: boolean;
   addedBy: { uid: string; name: string };
   at: string;
@@ -363,7 +363,7 @@ export interface AppConfig {
   };
   feedbackGraceHours: number;
   assignmentMode: "claim" | "assign";
-  /** Purchases whose total (price × qty) exceeds this ₹ limit need senior (HOD/Principal/Admin) approval. */
+  /** Requirement totals (price × qty) above this ₹ limit need Principal approval. */
   purchaseApprovalLimit: number;
   ai: { enabled: boolean; triageModel: string; routingModel: string; threshold: number };
   sequenceCounters: { issues: number };

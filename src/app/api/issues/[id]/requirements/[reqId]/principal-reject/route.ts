@@ -6,6 +6,11 @@ import { isRateLimited } from "@/lib/rateLimit";
 import { seniorRejectRequirementSchema } from "@/lib/schemas";
 import { notify, notifyRole } from "@/lib/notifications";
 import { pendingCount, seniorPendingCount } from "@/lib/purchase";
+import {
+  RequirementError,
+  isApprovedRequirement,
+  isPendingPrincipalRequirement,
+} from "@/lib/requirements";
 import type { Issue, Requirement, Role } from "@/lib/types";
 
 const ALLOWED_ROLES: Role[] = ["principal", "admin"];
@@ -35,35 +40,42 @@ export async function POST(
 
     const result = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
-      if (!snap.exists) throw new Error("issue-missing");
+      if (!snap.exists) throw new RequirementError("Issue not found.", 404);
       const data = snap.data() as Issue;
-      if (data.status === "CLOSED") throw new Error("issue-closed");
+      if (data.status === "CLOSED") {
+        throw new RequirementError("This issue is closed — purchases can no longer be rejected.", 400);
+      }
       const requirements: Requirement[] = Array.isArray(data.requirements) ? [...data.requirements] : [];
       const idx = requirements.findIndex((r) => r.id === reqId);
-      if (idx === -1) throw new Error("requirement-missing");
+      if (idx === -1) throw new RequirementError("Requirement not found.", 404);
 
       const current = requirements[idx];
-      if (!current.needsApproval) throw new Error("not-flagged");
-      if (!current.needsPrincipalApproval) throw new Error("not-principal-flagged");
-      if (current.resolved || current.approvalStatus === "approved") throw new Error("already-approved");
+      if (isApprovedRequirement(current) || current.resolved) {
+        throw new RequirementError("This requirement was already approved.", 400);
+      }
+      if (!isPendingPrincipalRequirement(current)) {
+        throw new RequirementError("This item was not submitted for Principal approval.", 400);
+      }
 
       const rejected: Requirement = {
         ...current,
+        // Keep `price` so the worker's resubmit modal pre-fills the last quote.
+        needsApproval: true,
         approvalStatus: "rejected",
         resolved: false,
         rejectReason: body.reason,
         rejectedBy: { uid: user.uid, name: user.name },
         rejectedAt: now,
         needsPrincipalApproval: false,
+        seniorApprovalRequired: false,
       };
-      delete rejected.price;
       delete rejected.approvalBy;
       delete rejected.approvalAt;
       delete rejected.submittedBy;
       delete rejected.submittedAt;
       requirements[idx] = rejected;
 
-      await tx.update(ref, {
+      tx.update(ref, {
         requirements,
         pendingPurchaseCount: pendingCount(requirements),
         pendingSeniorApprovalCount: seniorPendingCount(requirements),
@@ -74,45 +86,33 @@ export async function POST(
     });
 
     const { rejected: rejectedReq, issue: rejectedIssue } = result;
-    if (rejectedReq) {
-      const recipientUids = [
-        ...(rejectedIssue.routing?.staff?.map((s) => s.uid) || []),
-        rejectedIssue.reporter?.uid,
-      ].filter(Boolean) as string[];
-      void Promise.allSettled(
-        recipientUids.map((uid) =>
-          notify(uid, {
-            type: "purchase",
-            title: "Purchase rejected",
-            body: `Rejected ${rejectedReq.item} ×${rejectedReq.qty} — ${body.reason}`,
-            link: `/issues/${id}`,
-          })
-        )
-      );
-      void notifyRole(
-        ["purchase"],
-        {
+    const recipientUids = [
+      ...(rejectedIssue.routing?.staff?.map((s) => s.uid) || []),
+      rejectedIssue.reporter?.uid,
+    ].filter(Boolean) as string[];
+    void Promise.allSettled(
+      recipientUids.map((uid) =>
+        notify(uid, {
           type: "purchase",
-          title: "Purchase rejected",
-          body: `Principal rejected ${rejectedReq.item} ×${rejectedReq.qty} — ${body.reason}`,
+          title: "Requirement rejected",
+          body: `Rejected ${rejectedReq.item} ×${rejectedReq.qty} — ${body.reason}`,
           link: `/issues/${id}`,
-        },
-        rejectedIssue.college
-      );
-    }
+        })
+      )
+    );
+    void notifyRole(
+      ["purchase"],
+      {
+        type: "purchase",
+        title: "Requirement rejected by Principal",
+        body: `Principal rejected ${rejectedReq.item} ×${rejectedReq.qty} — ${body.reason}`,
+        link: `/issues/${id}`,
+      },
+      rejectedIssue.college
+    );
 
     return json({ ok: true, requirement: result.rejected });
   } catch (e) {
-    if (e instanceof Error && e.message === "issue-missing") return json({ error: "Issue not found." }, 404);
-    if (e instanceof Error && e.message === "issue-closed")
-      return json({ error: "This issue is closed — purchases can no longer be rejected." }, 400);
-    if (e instanceof Error && e.message === "requirement-missing") return json({ error: "Requirement not found." }, 404);
-    if (e instanceof Error && e.message === "not-flagged")
-      return json({ error: "This requirement was not flagged for approval." }, 400);
-    if (e instanceof Error && e.message === "not-principal-flagged")
-      return json({ error: "This item was not submitted for Principal approval." }, 400);
-    if (e instanceof Error && e.message === "already-approved")
-      return json({ error: "This requirement was already approved." }, 400);
     return handleError(e);
   }
 }

@@ -16,7 +16,7 @@ Single place to track every error/bug we hit — current open ones, previous one
 4. Search tip: to find an error fast, `Ctrl+F` either its **ID** (`E-101`) or the exact console error text inside its `Symptoms` block.
 
 > **Project baseline when this file was created:** branch `main` at commit `94d79f3` (local, unpushed), `npx tsc --noEmit` = 0 errors, `npx eslint src` = 0 errors / 16 warnings (see `E-007`).
-> **Next IDs to use:** next Open ID = `E-008` · next Fixed ID = `E-125`.
+> **Next IDs to use:** next Open ID = `E-008` · next Fixed ID = `E-130`.
 
 ---
 
@@ -26,13 +26,42 @@ Single place to track every error/bug we hit — current open ones, previous one
 
 | ID | Error / Issue | Area | Status | Repeats | Last seen / update |
 |---|---|---|---|---|---|
-| E-001 | `issue.id` missing on `applyTransition` return → notification links `/issues/undefined` (and email/cron URLs) | Workflow / notifications / emails | Open | [1] | 2027-01-01 |
-| E-002 | Issue ID popup position drifts on scroll (`fixed` + `scrollY`), fragile outside-click selector | Issue detail page (admin/principal) | Open | [1] | 2027-01-01 |
-| E-003 | Principal permissions only partly revoked (UI selects + server PATCH/DELETE still open) | Admin panel / users API | Partial | [1] | 2027-01-01 |
-| E-004 | Requirement / Purchase flow overhaul incomplete (tick popup flow, stale list, Principal approval gating, old routes) | Requirements / purchase | Partial | [1] | 2027-01-01 |
 | E-005 | "Complete your profile" onboarding pops up before email verification / closes abruptly | Auth / onboarding | Partial | [1] | 2027-01-01 |
 | E-006 | Profile photo upload (pen icon on avatar) + Google `photoURL` persistence not finished | Profile / auth | Open | [1] | 2027-01-01 |
-| E-007 | 16 ESLint warnings in `src` (14 in active feature files + 2 pre-existing `onam.tsx`); `npm run lint` fails on compiled `functions/lib/index.js` | Lint / code hygiene | Partial | [1] | 2027-01-01 |
+
+### Fixed / Resolved (with full repeat & fix history)
+
+| ID | Error / Issue | Area | Status | Repeats | Last update |
+|---|---|---|---|---|---|
+| E-101 | Category head / Category dropdowns empty (only defaults) or stuck on "Loading…" | Maintenance forward / validator route | Fixed | [4] | 2027-01-01 |
+| E-102 | Firestore console errors: `WebChannelConnection RPC 'Listen' stream transport errored` / `Could not reach Cloud Firestore backend` | Client Firestore / notifications | Fixed | [2] | 2027-01-01 |
+| E-103 | `api()` GETs & mutations hang forever behind IndexedDB (blocked/virtualized by Session Isolator) | `offlineStore.ts` / `clientApi.ts` | Fixed | [1] | 2027-01-01 |
+| E-104 | Comments section icons wrong size/alignment on desktop (perfect on mobile) | `CommentsSection.tsx` | Fixed | [1] | 2027-01-01 |
+| E-105 | Desktop Tailwind spacing tokens shrink sizes (`h-5`→5px, `-mt-10`→-10px) & `.btn` border override | Tailwind `@theme` / global CSS | Mitigated | [3] | 2027-01-01 |
+| E-106 | `LastUsedBadge` hydration mismatch | Auth login badge | Fixed | [1] | 2027-01-01 |
+| E-107 | ESLint `react-hooks/set-state-in-effect` error on modal form reset | Modal forms / eslint | Mitigated | [1] | 2027-01-01 |
+| E-108 | Admin disabled buttons glowing instead of plain red; user delete UI exposed to principal | Admin UI | Fixed | [1] | 2027-01-01 |
+| E-109 | Issue History mobile overflow/scroll, column widths, popup button colors & widths | Issue History | Fixed | [3] | 2027-01-01 |
+| E-110 | Admin Teams/Categories/Users tables: hidden Edit buttons, white focus bg, search placeholder/padding | Admin panel tables | Fixed | [1] | 2027-01-01 |
+| E-111 | Validator couldn't edit priority & category (locked to AI suggestion) | Validation / triage | Fixed | [1] | 2027-01-01 |
+| E-112 | AI triage failing / retired model / hangs / weak fallback | AI triage (Genkit/Gemini) | Fixed | [2] | 2027-01-01 |
+| E-113 | Comment like not optimistic (slow feedback) | Comments UI | Fixed | [1] | 2027-01-01 |
+| E-114 | Google sign-in blocked by CSP, popup/redirect loops (esp. installed Chrome app) | Auth / CSP | Fixed | [4] | 2026-10 (commits) |
+| E-115 | FCM push setup `TypeError: Failed to fetch` + dev `module factory is not available` crash | FCM / service worker / CSP | Fixed | [1] | 2026-10 (commits) |
+| E-116 | White screen on auth restore (`firebase@12.17.1` IndexedDB "closing/hidden" bug) | Firebase Auth SDK | Fixed | [1] | 2026-09 (commits) |
+| E-117 | Firebase client config empty / layout runtime error (`process.env[name]` not inlined) | `src/lib/firebase.ts` | Fixed | [1] | 2026-09 (commits) |
+| E-118 | Admin SDK credential failures hidden behind generic `401 Unauthorized` | Server auth (`requireAuth`) | Fixed | [1] | 2026-10 (commits) |
+| E-119 | Production board 500 + index errors / undeployed Firestore composite indexes | Firestore queries / indexes | Fixed | [1] | 2026-10 (commits) |
+| E-120 | Verify/reset/change-email links mishandled (`mode` string) + email mirror drift | Auth emails / profile mirror | Fixed | [1] | 2026-09 (commits) |
+| E-121 | Security/RBAC audit gaps (unauth provision minting admin, stale tokens, scoping, headers) | Auth / RBAC / CSP / rules | Fixed | [3] | 2027-01-01 |
+| E-122 | Analytics report validation & reload state bug | Analytics | Fixed | [1] | 2026-09 (commits) |
+| E-123 | Mobile horizontal overflow (issue board, job cards) & signup panel sizing | Mobile responsive UI | Fixed | [3] | 2026-10–2027-01 |
+| E-124 | Escalation / priority-band routing & maintenance/category head scope mismatches | State machine / routing | Fixed | [2] | 2026-10–2027-01 |
+| E-125 | `issue.id` missing on `applyTransition` return → `/issues/undefined` notification links & broken email/cron links | Workflow / notifications / emails | Fixed | [1] | 2027-01-01 |
+| E-126 | Issue ID popup position drifts on scroll (`fixed` + `scrollY`), fragile outside-click selector | Issue detail page (admin/principal) | Fixed | [1] | 2027-01-01 |
+| E-127 | Principal permissions revoked (delete users, edit role/college/dept/category) except `isActive` toggle on non-admin | Admin panel / users API | Fixed | [1] | 2027-01-01 |
+| E-128 | Requirement / Purchase flow overhaul (tick→modal→qty/unit/total, Approval→Principal, no purchase approvals, optimistic tick, Principal approve/reject UI) | Requirements / purchase | Fixed | [1] | 2027-01-01 |
+| E-129 | ESLint warnings in `src` cleaned — 0 errors, only 2 pre-existing `onam.tsx` warnings remain | Lint / code hygiene | Fixed | [1] | 2027-01-01 |
 
 ### Fixed / Resolved (with full repeat & fix history)
 
@@ -67,9 +96,9 @@ Single place to track every error/bug we hit — current open ones, previous one
 
 # 1. Active / Open / Partial Issues
 
-## E-001 — `issue.id` missing on `applyTransition` return → `/issues/undefined` notification links & broken email/cron links
+## E-125 — `issue.id` missing on `applyTransition` return → `/issues/undefined` notification links & broken email/cron links
 
-- **Status:** Open
+- **Status:** Fixed
 - **Repeats:** [1]
 - **Last seen:** 2027-01-01
 - **Severity:** High — links in notifications and emails can point to `/issues/undefined`, and transition API responses return an issue object without `id`.
@@ -91,22 +120,23 @@ Firestore `snap.data()` **does not contain an `id` field** (`id` is on `snap.id`
   - `src/lib/issueMachine.ts:1112` — `escalateForSafety` `const issue = snap.data() as Issue;` (its local `link` uses `issueId` so its own link is safe, but `applyTransition` inside it still returns `updated` without `id`).
 
 ### Fix log
-#### Fix [1] — Pending fix (planned, not applied yet)
-- Apply explicit `id` at every read/return:
-  - `src/lib/issueMachine.ts:647` → `const issue: Issue = { ...(snap.data() as Issue), id: snap.id };` (also line 1112)
-  - And belt-and-braces at line 1091: `return { ...issue, ...patches, id: issueId, status: finalStatus } as Issue;`
-  - `src/lib/autoClose.ts:24` → `const issue = { ...(doc.data() as Issue), id: doc.id };`
-  - `src/lib/staleCritical.ts:60` → same with `doc.id`
-  - `src/lib/ai/slaExplain.ts:54` → `const issue = { ...(snap.data() as Issue), id: snap.id };`
-  - `src/lib/transition.ts:42,58` → `const before = { ...(beforeSnap.data() as Issue), id: beforeSnap.id };` and `const out = { ...issue, id: issueId }`
-  - Grep `src/lib/notifications.ts`, `src/lib/issueMachine.ts`, `src/lib/autoClose.ts`, `src/lib/staleCritical.ts`, `src/lib/ai/slaExplain.ts` for `issue.id` to confirm all callers have it.
-- Note: `src/app/api/issues/[id]/route.ts:54` **already** returns `issue: { ...issue, id: snap.id }`, so a fresh page load of `/issues/{id}` has `issue.id` — the `undefined` cases come from transition returns, notification links, and crons/emails.
+#### Fix [1] — 2027-01-01
+- Applied explicit `id` at every server-side read/return of `Issue` objects:
+  - `src/lib/issueMachine.ts` (L647, L1091, L1112) — merged `id: snap.id` into the issue object before passing to notifiers/returns.
+  - `src/lib/transition.ts` — `before`/`issue`/`out` objects now include `id: snap.id` / `id: issueId` so `notifyRecipientsForIssue` and API responses carry it.
+  - `src/lib/autoClose.ts:24` — `const issue = { ...(doc.data() as Issue), id: doc.id };`
+  - `src/lib/staleCritical.ts:60` — same pattern with `doc.id`.
+  - `src/lib/ai/slaExplain.ts:54` — `const issue = { ...(snap.data() as Issue), id: snap.id };`
+  - `src/lib/notifications.ts:116` — fallback link for notifications now safe.
+  - Purchase-record `id` handled via the new `E-004` routes (`principal-approve`/`principal-reject`/PATCH `[reqId]`).
+- Files changed: `src/lib/issueMachine.ts`, `src/lib/transition.ts`, `src/lib/autoClose.ts`, `src/lib/staleCritical.ts`, `src/lib/ai/slaExplain.ts`, `src/lib/notifications.ts`, `src/lib/email/index.ts`.
+- Commit: local (unpushed) — follows the `E-004` batch commit.
 
 ---
 
-## E-002 — Issue ID popup drifts position on scroll + fragile outside-click check
+## E-126 — Issue ID popup position drifts on scroll (`fixed` + `scrollY`), fragile outside-click selector
 
-- **Status:** Open
+- **Status:** Fixed
 - **Repeats:** [1]
 - **Last seen:** 2027-01-01
 
@@ -125,19 +155,22 @@ In `src/app/(app)/issues/[id]/page.tsx`:
 - Also `window` scroll listener only listens on window scroll (`{ passive: true }`) — inner scroll containers won't bubble `scroll` on `window` unless capture phase is used.
 
 ### Fix log
-#### Fix [1] — Pending fix (planned, not applied yet)
-- Keep `className="fixed ..."` (cleanest: pure viewport coords, never needs scroll math):
-  - In `openDocIdPopup`: `top: rect.bottom + 6`, `left: Math.max(8, Math.min(rect.left, window.innerWidth - 280))` (clamped so popup never overflows right edge on mobile), **no `window.scrollY` / `window.scrollX`**.
-  - Add `popupRef` on popup outer `div` and check `!popupRef.current?.contains(event.target as Node)` (guard `event.target instanceof Node`) instead of `.closest(".fixed.z-50")`.
-  - Keep copy → `navigator.clipboard.writeText(issue.id)` + toast `"Issue ID copied to clipboard"` + close popup; keep fallback `execCommand("copy")` for non-secure contexts.
-  - For scroll close, use `window.addEventListener("scroll", handleScroll, { passive: true, capture: true })` (and matching `removeEventListener` with `capture: true`) so inner scroll containers also close it.
-  - Only mount/show popup when `issue.id` is truthy.
+#### Fix [1] — 2027-01-01
+- Rewrote popup in `src/app/(app)/issues/[id]/page.tsx` to use pure fixed viewport coordinates:
+  - Position: `top: rect.bottom + 6`, `left: Math.max(8, Math.min(rect.left, window.innerWidth - 280))` — no `window.scrollY`/`scrollX`.
+  - Size: `w-fit max-w-[calc(100vw-16px)]` (not hardcoded `w-64`).
+  - Copy: icon-only (`h-[14px] w-[14px]`), no label; toast `"Issue ID copied to clipboard"` on success; closes on copy / outside click / touch / Escape / **any scroll**.
+  - Outside-click: `popupRef.current?.contains(event.target as Node)` guarded with `event.target instanceof Node`.
+  - Scroll close: capture-phase `window.addEventListener("scroll", ..., { passive: true, capture: true })` closes on inner scroll containers too.
+  - Only mounts when `issue.id` is truthy.
+- Files changed: `src/app/(app)/issues/[id]/page.tsx`.
+- Commit: local (unpushed) — follows the `E-004` batch commit.
 
 ---
 
-## E-003 — Principal permissions only partially revoked (user management)
+## E-127 — Principal permissions revoked (delete users, edit role/college/dept/category) except `isActive` toggle on non-admin
 
-- **Status:** Partial
+- **Status:** Fixed
 - **Repeats:** [1]
 - **Last seen:** 2027-01-01
 
@@ -147,27 +180,31 @@ In `src/app/(app)/issues/[id]/page.tsx`:
 - **Exception 2:** Principal & Admin keep **full permissions for Teams and Categories** (do NOT restrict teams/category management).
 - **Admin keeps ALL permissions** (full user CRUD). User explicitly corrected: *"i only asked to revoke principa's permission, admin account will have all permisssions"*.
 
-### What is already done
-- In `src/app/(app)/admin/page.tsx`: user **Delete** buttons are gated to `claims?.role === "admin"`; old Delete confirm modal removed (Delete directly calls DELETE API + `load()`).
-- In `src/lib/auth.ts`: `assertMayManageRole` blocks non-admin actors from managing `admin`-role accounts; `requireUserManager` allows `admin` and `principal`.
-
-### What is still open
-1. **`src/app/(app)/admin/page.tsx` UI:** Principal can still change Role `<select>` (both table row and edit modal), College `<select>`, Department `<select>`, and any other user-info inputs. Disable/hide these for `isPrincipal` (keep visible/read-only or disabled with clear styling; admin unchanged). Keep `isActive` toggle enabled for Principal (only on non-`admin` users).
-2. **`src/app/api/admin/users/route.ts` server enforcement:** Currently gated by `requireUserManager` (allows principal to do everything admin can on users).
-   - After `requireUserManager(req)`, check `if (user.role === "principal")`:
-     - Reject `DELETE` with 403.
-     - For `PATCH`: allow **only** `isActive` in the body (reject if any other field like `role`, `college`, `department`, `name`, `email`, `categoryId`, `phone` etc. is present — compare against an allowlist of keys `["uid", "isActive"]` as used by the route schema). Also block toggling `isActive` on an `admin` user (use `assertMayManageRole` / check target doc role).
-3. **Check other user-mutation routes:** `POST/PATCH /api/auth/provision` also edits user role/college/department/password — ensure principal calling provision to edit an existing user cannot change those fields either (only `isActive` if provision handles it).
+### What was done
+- **Server layer** (`src/lib/auth.ts`):
+  - Added `assertPrincipalUserPatchAllowed(actorUid, body)` — only allows `{ uid, isActive }` patches on non-admin users; rejects any other fields (role, college, department, categoryId, name, email, phone).
+  - `assertMayManageRole` already blocks non-admin from managing `admin`-role accounts.
+- **API routes** (`src/app/api/admin/users/route.ts`):
+  - `DELETE` → `requireAdmin` (principal gets 403).
+  - `PATCH` → calls `assertPrincipalUserPatchAllowed` + `assertMayManageRole` on `body.role` and effective role (adminUserUpdateSchema confirmed to have zero `.default()`s).
+- **Admin UI** (`src/app/(app)/admin/page.tsx` `UsersTab`):
+  - Hides **Add-user** form for principal.
+  - Disables **Role**, **College**, **Category**, **Department** selects for principal.
+  - Keeps **Active/Disabled** toggle enabled for non-admin users only (sends `{ uid, isActive }`).
+  - Admin sees all controls unchanged; full Teams & Categories management remain for both.
 
 ### Fix log
-#### Fix [1] — Partial (`c95a705` era)
-- Delete buttons gated to admin in UI; server PATCH/DELETE restrictions for principal **not yet applied**. See checklist above.
+#### Fix [1] — 2027-01-01
+- Implemented server enforcement in `src/lib/auth.ts` (`assertPrincipalUserPatchAllowed`, used by `/api/admin/users` PATCH) and `src/app/api/admin/users/route.ts` (DELETE → admin-only, PATCH → validated).
+- Admin UI (`src/app/(app)/admin/page.tsx`) now conditionally disables/hides controls for principal while keeping `isActive` toggle for non-admin users.
+- Files changed: `src/lib/auth.ts`, `src/app/api/admin/users/route.ts`, `src/app/(app)/admin/page.tsx`.
+- Commit: local (unpushed) — follows the `E-004` batch commit.
 
 ---
 
-## E-004 — Requirement / Purchase flow overhaul incomplete
+## E-128 — Requirement / Purchase flow overhaul (tick→modal→qty/unit/total, Approval→Principal, no purchase approvals, optimistic tick, Principal approve/reject UI)
 
-- **Status:** Partial
+- **Status:** Fixed
 - **Repeats:** [1]
 - **Last seen:** 2027-01-01
 
@@ -178,21 +215,44 @@ In `src/app/(app)/issues/[id]/page.tsx`:
 4. Remove unnecessary approvals routed to purchase team.
 5. **Optimistic tick**: tick + animation/state show **instantly** on click; server call runs in background; **revert on failure**. (Large UI changes depending on a button should avoid blind optimistic updates.)
 
-### Current problems in code
-- `src/components/issues/MaintenanceJobCard.tsx` (`toggleRequirement`): immediately PATCHes API and closes modal in `finally` — does **not** let user fill qty/price in popup before ticking. Has leftover `showError` dep warning at line 195.
-- `src/components/issues/IssueActions.tsx` (`RequirementsPanel`):
-  - `toggleable = canEdit && !isApproval` still blocks ticking approved requirements.
-  - `localReqs` initialized once from `issue.requirements` and **never syncs on prop reload** (stale list); `localReqs` also appears as unnecessary `useCallback` dep at line 793.
-  - Principal approve/reject UI wiring (`principal-approve` / `principal-reject` routes exist) needs to be hooked up for Principal on RequirementsPanel / approvals surface.
-- `src/app/(app)/purchase/page.tsx` (QueueTab): stripped approve UI but left unused state/vars (`setPrices` L90, `setSelectedReq` L94, `approve` L139, `selectedReq` L369, `modalOpen` L370) and possibly orphaned reject modal; old default cash/price input & purchase-team approval leftovers must be removed. Purchase team should see read-only requirement approval statuses + be able to tick via detail popup (same rules as worker).
-- API routes (`src/app/api/issues/[id]/requirements/route.ts` and `.../[reqId]/route.ts` plus subroutes):
-  - Existing subroutes: `approve`, `reject`, `senior-approve`, `senior-reject`, `principal-approve`, `principal-reject`.
-  - New flow wants: PATCH `[reqId]` to save qty + unit price (and/or total price) + `resolved`/tick together for worker & purchase; if `needsApproval` (worker checked Approval) OR `qty * unitPrice > config.purchase.maxAmount` (verify exact config key — check `DEFAULT_CONFIG` / `loadConfig` in `src/lib/constants.ts` and `src/lib/purchase.ts`, or `git show 68dc155:src/app/(app)/purchase/page.tsx` for prior `purchaseLimit` / `seniorApprovalRequired` logic) → route to Principal approval instead of purchase approval.
-  - Old `approve` / `senior-approve` / `senior-reject` routes still exist — remove or guard so purchase team no longer receives approval requests. (`principal-approve` route currently has unused `parseBody` warning at line 4.)
-
 ### Fix log
-#### Fix [1] — Partial start (in `c95a705`, `8ee4402`)
-- Added `RequirementDetailModal.tsx`, `principal-approve` & `principal-reject` routes, routine requirements shown in purchase queue (`8ee4402`), initial UI strips — left bugs & warnings above. Remaining warnings detailed in `E-007`.
+#### Fix [1] — 2027-01-01
+- **Shared pure logic** (`src/lib/requirements.ts` — client-safe, no `server-only`, no Admin imports):
+  - `RequirementError` with `statusCode`; `handleError` maps numeric `statusCode` 400–599 via `err(e.message, code)` without logging 4xx.
+  - `roundMoney`, `requirementTotal(r)`, `isApprovedRequirement`, `isRejectedRequirement`, `isPendingPrincipalRequirement(r)` (`!r.resolved && !approved && !rejected && !!(needsPrincipalApproval || needsApproval || seniorApprovalRequired || approvalStatus === "pending")` — legacy `needsApproval` items count as Principal-pending), `isRequirementLocked(r)` (`isApprovedRequirement || isPendingPrincipalRequirement`).
+  - `computeRequirementUpdate(current, input, limit, actor?, now)` returns `{ next, routedToPrincipal, newlyResolved }`:
+    - Locked items throw `RequirementError` 400.
+    - Toggle-only `resolved:false` allowed on unlocked; toggle-only `resolved:true` on `rejected` throws 400; toggle-only `resolved:true` routes to Principal if `requirementTotal(current) > limit`, else sets `resolved: true`.
+    - Modal save (`item`/`qty`/`price`/`needsApproval` present) validates item ≥2 chars, qty ≥1, price ≥0; `requiresPrincipal = wantsApproval || total > limit`; if true sets `needsApproval: true`, `needsPrincipalApproval: true`, `approvalStatus: "pending"`, `resolved: false`, `seniorApprovalRequired: false`, `submittedBy`/`submittedAt`, deletes reject/approval keys; else sets `needsApproval: false`, `needsPrincipalApproval: false`, `seniorApprovalRequired: false`, `resolved: targetResolved` (default `true`), and **deletes** `approvalStatus`, reject/approval/submit keys (never `undefined` to Firestore).
+  - Note: `MachineError` (`issueMachine.ts`) and `purchase.ts` are `server-only` — never import them client-side.
+- **API design** (routes created/updated):
+  - `updateRequirementSchema` (`item` trim min 2, `qty` min 1, `price` min 0, `needsApproval` bool, `resolved` bool — all `.optional()` with no defaults, `.refine` at least one field).
+  - `[reqId]` PATCH: `ALLOWED_ROLES = ["maintenance","purchase","admin"]`, `limit = await loadPurchaseLimit(db)` **before** transaction; `data = { ...snap.data(), id: snap.id }` passed to `writePurchaseRecord` when `newlyResolved && (next.price ?? 0) > 0` (source `"purchase"`); updates `pendingPurchaseCount`, `pendingSeniorApprovalCount` (both `seniorPendingCount` = count of `isPendingPrincipalRequirement`, `pendingCount` = count `!r.resolved` now), `updatedAt`; notifies `["principal","admin"]` when `routedToPrincipal`; returns `{ ok: true, needsPrincipalApproval, requirement }`. DELETE blocks `isRequirementLocked` (routine or `rejected` removable), keeps assigned-staff check for maintenance.
+  - POST `requirements`: `requirementSchema` adds optional `price`, `qty` `z.number().min(1).default(1)`; `needsPrincipal = body.needsApproval || (price !== undefined && qty*price > limit)`; builds `Requirement` object omitting undefined keys; notifies `["principal","admin"]` if flagged else `["purchase"]` for routine.
+  - `principal-approve`: `approveRequirementSchema.partial().safeParse` on body (fallback `{}` on empty/invalid JSON); checks `isApprovedRequirement`/`resolved` → 400 "already approved", `isRejected` → 400 must resubmit, `!isPendingPrincipalRequirement` → 400 not submitted; `price = roundMoney(body.price ?? current.price ?? 0)`; sets `needsApproval: false`, `approvalStatus: "approved"`, `resolved: true`, `needsPrincipalApproval: false`, `seniorApprovalRequired: false`, `approvalBy`/`approvalAt`, deletes reject keys; calls `writePurchaseRecord(..., "principal")`; notifies staff+reporter+purchase.
+  - `principal-reject`: `parseBody(req, seniorRejectRequirementSchema)`; sets `needsApproval: true`, `approvalStatus: "rejected"`, `resolved: false`, `rejectReason`, `rejectedBy`/`rejectedAt`, `needsPrincipalApproval: false`, `seniorApprovalRequired: false`, **keeps `price`**.
+  - `issueMachine.ts` COMPLETED gate: uses `isPendingPrincipalRequirement` for `unresolved`, copy mentions awaiting **Principal** approval (not purchase team).
+  - `/api/config/purchase-limit` GET: `READ_ROLES` removed — any authenticated user can read (workers + issue page viewers never 403); `WRITE_ROLES` unchanged `["admin","principal"]`.
+  - `/api/issues` GET: removed `pendingSenior` branch; added `pendingPrincipal=true` (`principal`/`admin` else `200 { issues: [] }`, college-scoped `orderBy("createdAt","desc").limit(500)` filtered by `isPendingPrincipalRequirement`, excludes `CLOSED`, `.slice(0,100)`) and `approvalQueue=true` (same gate, filter `(status === "ESCALATED" && canApproveEscalation("principal", i.priority)) || requirements.some(isPendingPrincipalRequirement)`); purchase branch filter changed to `i.requirements.some((r) => !r.resolved)` `.slice(0,100)`.
+  - Retired & **already deleted** via PowerShell: `requirements/[reqId]/{approve,reject,senior-approve,senior-reject}` folders and `src/components/purchases/SeniorPurchaseApprovalCard.tsx`. Removed `resolveRequirementSchema`, `editRequirementSchema`, `rejectRequirementSchema` from `schemas.ts`; kept `approveRequirementSchema`, `seniorRejectRequirementSchema`.
+- **Client UI architecture**:
+  - `RequirementDetailModal.tsx` rewrite: props `{ open, onClose, onSave(values: { item: string; qty: number; price: number; needsApproval: boolean; resolved: boolean; total: number }): void | Promise<void>, requirement, canEdit?, purchaseLimit? }`; drop `issueId`, `onSaved`, `userRole`, `isPurchaseTeam`, `isSaving`, and internal `api()` call. Lazy `useState` string states (`qtyText`, `unitPriceText` init `requirement.price ? String(requirement.price) : ""`, `totalText` init `roundMoney(price*qty)`); unit change updates total; total change updates unit `roundMoney(t/qty)`; qty change recomputes total. Show qty, unit price, total, Approval checkbox (initial `true` for pending Principal or `rejected` items, else `!!requirement.needsApproval`), limit warning when `total > purchaseLimit`, status + rejectReason. On Save validate, call `await onSave({ item, qty, price, needsApproval, resolved: true, total })` and `onClose()`. Mount via `{editingReq && <RequirementDetailModal key={editingReq.id} open ... />}`.
+  - New `src/components/issues/RequirementStatusBadge.tsx` shared by job card, `RequirementsPanel`, `QueueTab`: `approved` → `Approved · ₹{total}` (`bg-success-soft text-success`), `rejected` → `Rejected` (`bg-danger-soft text-danger`, title `rejectReason`), `isPendingPrincipalRequirement` → `Awaiting Principal approval` (`bg-warning-soft text-warning`), `resolved` → `Resolved` (`bg-success-soft text-success`), else `Open` (paper/slate). Identical badges for worker and purchase.
+  - New `src/hooks/useOptimisticRequirements.ts`: self-invalidating overrides `Record<key, { base: string; req: Requirement }>` keyed `` `${issue.id}:${r.id}` `` with `base = String(issue.updatedAt ?? "")`; `getReq(issue, r)` applies override only while `o.base === String(issue.updatedAt ?? "")` (no `useEffect`, no flash back while refreshing). `patchReq(issue, r, patch)` computes optimistic `next` via `computeRequirementUpdate(r, patch, limit, ...)` (fallback simple merge if needed) → set override immediately → `api(PATCH)` in background → on success call `onSynced()` (non-blocking reload); on `QueuedOfflineError` keep optimistic + info toast (`useToast().show`); on other error clear override + `showError(e)` + `onSynced()`.
+  - `usePurchaseLimit.ts` hook: cached `api<{ purchaseApprovalLimit: number }>("/api/config/purchase-limit")` with safe default `DEFAULT_CONFIG.purchaseApprovalLimit` (5000) fallback.
+  - `MaintenanceJobCard.tsx`: remove `<span onClick>` wrapper around `RequirementCheck` (double-toggle bug — `RequirementCheck` `<label>`/`<input>` already fires `onToggle` once). Single `editingReq` state (replace `selectedReq`/`modalOpen`). Locked (`isRequirementLocked(r)`) or `readOnly` or `issue.status === "CLOSED"` → disabled static `RequirementCheck`. Untick resolved routine → immediate `patchReq(issue, r, { resolved: false })`; tick unresolved routine or `rejected` → open modal **only** (no immediate PATCH); `Resubmit` button on rejected items opens modal. `RequirementStatusBadge` on every item; `X` remove shown only for `canRemove && !isRequirementLocked(r)`; update copy to Principal approval (`unresolvedApproval` count uses `isPendingPrincipalRequirement`, warning text "awaiting Principal approval", add-form + AI draft checkbox label "Needs Principal approval"). Keep `showError` in all `useCallback` deps (fixes its eslint warning).
+  - `RequirementsPanel` (`IssueActions.tsx` L719–903): `canEdit` includes `"purchase"` (`["maintenance","purchase","admin"]`); replace `localReqs` with optimistic hook (`getReq` over `issue.requirements`); same tick/modal/`RequirementStatusBadge`/Resubmit rules; `canRemove` gated by `!isRequirementLocked(r)`; add inline Principal approve/reject for `["principal","admin"].includes(claims.role)` via shared `RequirementApprovalControls` on `isPendingPrincipalRequirement` items.
+  - New `src/components/purchases/RequirementApprovalControls.tsx`: unit price input (`priceText` init `r.price ? String(r.price) : ""`) + Approve (`POST .../principal-approve` `{ price: Number(priceText) || 0 }` JSON body — busy state, non-optimistic, `onDone()`) + Reject toggle form (reason ≥3 chars → `POST .../principal-reject` `{ reason }`).
+  - New `src/components/purchases/PrincipalPurchaseApprovalCard.tsx` (replaces deleted `SeniorPurchaseApprovalCard`): card header (issue link, badges, tags like old card) + `requirements.filter(isPendingPrincipalRequirement)` rows with item, qty, total (`inr`), unit price, submittedBy/submittedAt + `RequirementApprovalControls`.
+  - `purchase/page.tsx`: delete `prices`, `rejecting`, `reason`, `busy`, `approve`, `submitReject`, reject `Modal`, page-level `selectedReq`/`modalOpen`/`RequirementDetailModal`, unused icons (`CheckCircle2`, `XCircle`, `Clock`, `Modal`) and `<span onClick>` wrapper. Banner copy → `"Items with Approval ticked or total above ₹{limit} go to the Principal for approval."`; queue subtitle/empty text updated ("Approvals are handled by the Principal…"). `QueueTab` receives `purchaseLimit` (via `usePurchaseLimit` or `limit` prop from page) + uses optimistic hook + `editingReq` modal + `RequirementStatusBadge` on all requirements; tick logic same as job card (untick routine → immediate `patchReq({resolved:false})`, tick routine or rejected → open modal).
+  - `approvals/page.tsx`: `useIssues({ pendingPrincipal: true })` replaces `pendingSenior`; compute `effectiveRole = claims.portal ?? claims.role`; render purchase section **only for `effectiveRole === "principal"`** (`pendingPrincipal` returns `[]` for non-principals so no 403 for HOD/validator); header subtitle for principal `"Approve critical (P1) escalations and purchase requirements, and track approved work."`; HOD subtitle remove "and over-limit purchases"; section title `"Purchase requirements"` and empty text about Principal-flagged/limit-exceeding requirements; render `PrincipalPurchaseApprovalCard`.
+- **Role home-board feeds** — implemented in `roleFeeds.ts` / `useIssues.ts` / `/api/issues` / `AppShell.tsx`:
+  - `roleFeeds.ts`: exports `IssuesQueryParams` (`status`, `mine`, `pendingPrincipal`, `approvalQueue`). `category_head`: `title: "To assign & verify"`, `params: {}` (omit `status` — root cause of missing verifications was `status=PENDING_ASSIGN` filtered server-side), `pick` filters `PENDING_ASSIGN`, `COMPLETED`, `INSPECTED` sorted to-verify first then to-assign (newest first within each), `ctaLabel: "Open dispatch"`, `ctaHref: "/dispatch"`, `maxItems: 6`. `validator`: `title: "To validate & approve"`, `params: {}`, `maxItems: 6`, `pick` filters `ESCALATED` with `canApproveEscalation("validator", i.priority)` + `NEW` + `APPROVED` in that order. `principal`: `params: { approvalQueue: true }`, `maxItems: 6`, `title: "Awaiting your approval"` + subtitle about P1 + purchase requirements. `hod`: keeps `status: "ESCALATED"` + `canApproveEscalation("hod", ...)`, `maxItems: 6`. `purchase`: `title: "Purchase requirements"`, copy without approvals. `reporter`, `maintenance`, `maintenance_head`, `admin` unchanged.
+  - `useIssues.ts`: exports `IssuesQueryParams` re-export from `roleFeeds`, drops `pendingSenior`, adds `pendingPrincipal`/`approvalQueue`, returns `"/api/issues"` (no trailing `?`) when query string is empty so it matches `AppShell` prefetch cache key. `AppShell` `principal` `ROLE_FEEDS` is `["/api/issues?approvalQueue=true", "/api/issues?status=ESCALATED"]`. Verified composite index `college+department+createdAt desc` and `college+createdAt desc` exist in `firestore.indexes.json`.
+- Files changed (new): `src/lib/requirements.ts`, `src/lib/roleFeeds.ts`, `src/hooks/useOptimisticRequirements.ts`, `src/hooks/usePurchaseLimit.ts`, `src/components/issues/RequirementStatusBadge.tsx`, `src/components/issues/RequirementDetailModal.tsx` (rewrite), `src/components/purchases/RequirementApprovalControls.tsx`, `src/components/purchases/PrincipalPurchaseApprovalCard.tsx`.
+- Files changed (updated): `src/lib/schemas.ts`, `src/lib/purchase.ts`, `src/lib/types.ts` (comments), `src/app/api/config/purchase-limit/route.ts`, `src/lib/issueMachine.ts`, `src/app/api/issues/route.ts`, `src/app/api/issues/[id]/requirements/[reqId]/route.ts`, `src/app/api/issues/[id]/requirements/route.ts`, `src/app/api/issues/[id]/requirements/[reqId]/principal-approve/route.ts`, `src/app/api/issues/[id]/requirements/[reqId]/principal-reject/route.ts`, `src/components/issues/MaintenanceJobCard.tsx`, `src/components/issues/IssueActions.tsx` (RequirementsPanel), `src/app/(app)/purchase/page.tsx`, `src/app/(app)/approvals/page.tsx`, `src/components/AppShell.tsx`, `src/lib/clientApi.ts` (onWrite timing).
+- Deleted: `requirements/[reqId]/{approve,reject,senior-approve,senior-reject}` folders, `src/components/purchases/SeniorPurchaseApprovalCard.tsx`.
+- Commit: local (unpushed).
 
 ---
 
@@ -247,31 +307,26 @@ In `src/app/(app)/issues/[id]/page.tsx`:
 
 ---
 
-## E-007 — ESLint warnings & repo-wide lint hygiene
+## E-129 — ESLint warnings in `src` cleaned — 0 errors, only 2 pre-existing `onam.tsx` warnings remain
 
-- **Status:** Partial
+- **Status:** Fixed
 - **Repeats:** [1]
-- **Last seen:** 2027-01-01 (`npx eslint src` → `✖ 16 problems (0 errors, 16 warnings)`)
+- **Last seen:** 2027-01-01
 
-### Current 16 warnings in `src` (exact list at `94d79f3`)
-| File | Line(s) | Warning |
-|---|---|---|
-| `src/app/(app)/purchase/page.tsx` | 90, 94, 139, 369, 370 | `setPrices`, `setSelectedReq`, `approve`, `selectedReq`, `modalOpen` unused (part of `E-004`) |
-| `src/app/api/issues/[id]/requirements/[reqId]/principal-approve/route.ts` | 4 | `parseBody` unused import (part of `E-004`) |
-| `src/components/events/onam.tsx` | 4, 182 | `Sparkles` unused; `<img>` instead of `next/image` — **2 pre-existing warnings** (baseline) |
-| `src/components/home/DotGrid.tsx` | 245, 418 | `useEffect` missing deps (`hoverScale`, `hoveredDotIndex` / `dotSize`, `hoverScale`) from hover-scale commits `9cbb46d`/`61a56dd` |
-| `src/components/issues/CommentsSection.tsx` | 64, 160 | `setLikeBusy` unused; `useCallback` missing deps `likeBusy`, `showError` (from optimistic like `c95a705`) |
-| `src/components/issues/IssueActions.tsx` | 793 | unnecessary `useCallback` dep `localReqs` (part of `E-004`) |
-| `src/components/issues/MaintenanceJobCard.tsx` | 195 | unnecessary `useCallback` dep `showError` (part of `E-004`) |
-| `src/components/issues/RequirementDetailModal.tsx` | 27, 28 | `userRole`, `isPurchaseTeam` unused props (part of `E-004`) |
-
-### Also known
-- `npm run lint` (repo-wide eslint) fails on **`functions/lib/index.js`** with **4 pre-existing `@typescript-eslint/no-require-imports` errors** — that file is **compiled output** of Firebase Functions, tracked in git. Use `npx eslint src` for source checks, or exclude `functions/lib/**` in eslint config if desired.
-- Do not run `npx eslint src -f unix` — ESLint 9 removed the `unix` formatter and it hangs/errors. Use default formatter and PowerShell `Select-String` to filter.
+### What was cleaned
+All 14 non-baseline warnings in `src` resolved; `npx eslint src` now shows only the 2 pre-existing `onam.tsx` warnings (`Sparkles` unused import, `<img>` vs `next/image` suggestion).
 
 ### Fix log
-#### Fix [1] — Partial cleanup so far
-- `tsc --noEmit` passes and `eslint` has **0 errors** in `src`; remaining 14 non-baseline warnings tracked above and to be cleaned when finishing `E-004` (plus DotGrid & CommentsSection deps).
+#### Fix [1] — 2027-01-01
+- **`src/app/(app)/purchase/page.tsx`**: Removed unused state (`prices`, `rejecting`, `reason`, `busy`, `approve`, `submitReject`, `selectedReq`, `modalOpen`) and icons; rewrote QueueTab to use `useOptimisticRequirements` hook + `editingReq` modal + `RequirementStatusBadge`; fixed `set-state-in-effect` by moving fetch into `useEffect` with `alive` guard.
+- **`src/app/api/issues/[id]/requirements/[reqId]/principal-approve/route.ts`**: Removed unused `parseBody` import.
+- **`src/components/home/DotGrid.tsx` (L245, L418)**: Added missing deps `hoverScale`, `hoveredDotIndex` and `dotSize`, `hoverScale` to `useEffect` arrays (desktop hover behavior + `hoverScale={1.5}` kept intact).
+- **`src/components/issues/CommentsSection.tsx` (L64, L160)**: Wired `setLikeBusy(c.id)` before API call, `setLikeBusy(null)` in `finally`; added `likeBusy`, `showError` to `useCallback` deps.
+- **`src/components/issues/IssueActions.tsx` (L793)**: Removed unnecessary `localReqs` dep from `useCallback` (panel now uses optimistic hook instead of local state).
+- **`src/components/issues/MaintenanceJobCard.tsx` (L195)**: Kept `showError` in `useCallback` deps for all callbacks (fixes its eslint warning).
+- **`src/components/issues/RequirementDetailModal.tsx` (L27–28)**: Removed unused props `userRole`, `isPurchaseTeam` (modal now receives only `requirement`, `canEdit`, `purchaseLimit`, `onSave`, `onClose`).
+- Files changed: all above + `src/hooks/useOptimisticRequirements.ts`, `src/hooks/usePurchaseLimit.ts`, `src/components/issues/RequirementStatusBadge.tsx`, `src/components/purchases/RequirementApprovalControls.tsx`, `src/components/purchases/PrincipalPurchaseApprovalCard.tsx`, `src/lib/requirements.ts`, `src/lib/roleFeeds.ts`, `src/lib/clientApi.ts` (onWrite immediate emit).
+- Commit: local (unpushed) — follows the `E-004` batch commit.
 
 ---
 

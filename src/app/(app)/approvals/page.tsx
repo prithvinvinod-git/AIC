@@ -8,7 +8,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { Loading, EmptyState, BoardErrorState } from "@/components/ui/States";
 import { EscalationCard } from "@/components/issues/EscalationCard";
 import { IssueCard } from "@/components/ui/IssueCard";
-import { SeniorPurchaseApprovalCard } from "@/components/purchases/SeniorPurchaseApprovalCard";
+import { PrincipalPurchaseApprovalCard } from "@/components/purchases/PrincipalPurchaseApprovalCard";
 import { assertRouteAccess } from "@/lib/roleGuards";
 import { canApproveEscalation } from "@/lib/escalationBand";
 import type { Role } from "@/lib/types";
@@ -17,7 +17,9 @@ export default function ApprovalsPage() {
   const { claims } = useAuth();
   const { issues: escalated, error: escalatedError, reload: reloadEscalated } = useIssues({ status: "ESCALATED" });
   const { issues: approved, error: approvedError, reload: reloadApproved } = useIssues({ status: "APPROVED" });
-  const { issues: purchases, error: purchaseError, reload: reloadPurchases } = useIssues({ pendingSenior: true });
+  const { issues: purchases, error: purchaseError, reload: reloadPurchases } = useIssues({
+    pendingPrincipal: true,
+  });
 
   useEffect(() => {
     const onFocus = () => {
@@ -54,9 +56,9 @@ export default function ApprovalsPage() {
         <p className="mt-1 text-sm text-slate">
           {claims.name} ·{" "}
           {effectiveRole === "principal"
-            ? "Approve critical (P1) escalations and over-limit purchases, and track approved work."
+            ? "Approve critical (P1) escalations and purchase requirements, and track approved work."
             : effectiveRole === "hod"
-              ? "Approve high-severity (P2) escalations and over-limit purchases, and track approved work."
+              ? "Approve high-severity (P2) escalations and track approved work."
               : "Approve P3–P5 issues from your department, and track approved work."}
         </p>
       </div>
@@ -89,20 +91,20 @@ export default function ApprovalsPage() {
         )}
       </section>
 
-      {(effectiveRole === "hod" || effectiveRole === "principal") && (
+      {effectiveRole === "principal" && (
       <section className="flex flex-col gap-4">
-        <h2 className="font-display text-lg max-md:text-base font-semibold text-ink">Over-limit purchases</h2>
+        <h2 className="font-display text-lg max-md:text-base font-semibold text-ink">Purchase requirements</h2>
         {purchaseError ? (
           <BoardErrorState message={purchaseError} onRetry={() => void reloadPurchases()} />
         ) : purchases.length === 0 ? (
           <EmptyState
             icon={<Banknote className="h-8 w-8" aria-hidden />}
-            title="No over-limit purchases pending"
-            body="When the purchase team submits an amount above the limit, it will appear here for approval."
+            title="No purchase requirements pending"
+            body="Requirements with Approval ticked or whose total exceeds the purchase limit will appear here for your approval."
           />
         ) : (
           purchases.map((issue) => (
-            <SeniorPurchaseApprovalCard key={issue.id} issue={issue} onAction={refreshAll} />
+            <PrincipalPurchaseApprovalCard key={issue.id} issue={issue} onAction={refreshAll} />
           ))
         )}
       </section>

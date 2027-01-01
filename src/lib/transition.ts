@@ -39,9 +39,9 @@ export async function runTransition(
 
     const beforeSnap = await adminDb().doc(`issues/${issueId}`).get();
     if (!beforeSnap.exists) return json({ error: "Issue not found." }, 404);
-    const before = beforeSnap.data() as Issue;
+    const before: Issue = { ...(beforeSnap.data() as Issue), id: beforeSnap.id };
 
-    const issue = (await applyTransition(
+    const updated = (await applyTransition(
       issueId,
       {
         uid: user.uid,
@@ -53,9 +53,10 @@ export async function runTransition(
       },
       { ...body, ...(toOverride ? { to: toOverride } : {}) } as TransitionInput
     )) as Issue;
+    const issue: Issue = { ...updated, id: issueId };
 
     void notifyRecipientsForIssue(issue, before.status, issue.status);
-    const out = { ...issue } as Issue & { trackingToken?: string };
+    const out = { ...issue, id: issueId } as Issue & { trackingToken?: string };
     delete out.trackingToken;
 
     // Best-effort emails keyed on the final status. Approvals reach HOD +

@@ -242,7 +242,7 @@ const DotGrid = ({
       cancelAnimationFrame(rafId);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [proximity, effectiveBaseColor, activeRgb, baseRgb, circlePath, bulgeRadius, bulgeStrength]);
+  }, [proximity, effectiveBaseColor, activeRgb, baseRgb, circlePath, bulgeRadius, bulgeStrength, hoverScale, hoveredDotIndex]);
 
   useEffect(() => {
     buildGrid();
@@ -415,7 +415,7 @@ const DotGrid = ({
       window.removeEventListener("mousemove", throttledMove);
       window.removeEventListener("click", onClick);
     };
-  }, [maxSpeed, speedTrigger, proximity, resistance, returnDuration, shockRadius, shockStrength]);
+  }, [maxSpeed, speedTrigger, proximity, resistance, returnDuration, shockRadius, shockStrength, dotSize, hoverScale]);
 
   return (
     <div className={`${styles.grid} ${className}`} style={style} aria-hidden="true">

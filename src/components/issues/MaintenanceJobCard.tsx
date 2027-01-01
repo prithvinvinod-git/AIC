@@ -10,10 +10,14 @@ import { IssuePhotos } from "@/components/ui/IssuePhotos";
 import { Modal } from "@/components/ui/Modal";
 import { FeedbackStars } from "@/components/ui/FeedbackStars";
 import { formatDateTime } from "@/lib/format";
-import { useActionError, useToast } from "@/components/ui/Toast";
+import { useActionError } from "@/components/ui/Toast";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { RequirementCheck } from "@/components/issues/RequirementCheck";
 import RequirementDetailModal from "@/components/issues/RequirementDetailModal";
+import { RequirementStatusBadge } from "@/components/issues/RequirementStatusBadge";
+import { useOptimisticRequirements } from "@/hooks/useOptimisticRequirements";
+import { usePurchaseLimit } from "@/hooks/usePurchaseLimit";
+import { isPendingPrincipalRequirement, isRejectedRequirement, isRequirementLocked } from "@/lib/requirements";
 import { SlaBreachLine } from "@/components/issues/SlaBreachLine";
 import { isHazardIssue } from "@/lib/hazard";
 
@@ -34,7 +38,6 @@ export function MaintenanceJobCard({
 }) {
   const router = useRouter();
   const { user, claims } = useAuth();
-  const { show: showToast } = useToast();
   const [mode, setMode] = useState<"start" | "block" | "complete" | "req" | "draft" | null>(null);
   const [note, setNote] = useState("");
   const [reqItem, setReqItem] = useState("");
@@ -43,12 +46,22 @@ export function MaintenanceJobCard({
   const [busy, setBusy] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [draft, setDraft] = useState<DraftRequirement[] | null>(null);
-  const [selectedReq, setSelectedReq] = useState<Requirement | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [editingReq, setEditingReq] = useState<Requirement | null>(null);
   const { showError, errorEl } = useActionError();
+  const purchaseLimit = usePurchaseLimit();
+  const { getReq, patchReq } = useOptimisticRequirements({
+    limit: purchaseLimit,
+    actorUid: user?.uid,
+    actorName: user?.displayName || claims?.name || "User",
+    onSynced: onRefresh,
+  });
+  const closed = issue.status === "CLOSED";
+  const canTick =
+    !readOnly && !closed && ["maintenance", "purchase", "admin"].includes(claims?.role ?? "");
   const canRemove =
-    claims?.role === "admin" ||
-    (claims?.role === "maintenance" && !!user && issue.routing?.staff?.some((s) => s.uid === user.uid));
+    canTick &&
+    (claims?.role === "admin" ||
+      (claims?.role === "maintenance" && !!user && issue.routing?.staff?.some((s) => s.uid === user.uid)));
 
   const act = useCallback(
     async (kind: "start" | "block" | "complete") => {
@@ -169,48 +182,18 @@ export function MaintenanceJobCard({
   }, []);
 
   const toggleRequirement = useCallback(
-    async (r: Requirement) => {
-      // Optimistic UI: immediately update local state
-      const previousResolved = r.resolved;
-      const optimisticReq = { ...r, resolved: !r.resolved };
-      setSelectedReq(optimisticReq);
-      setModalOpen(true);
-
-      try {
-        await api(`/api/issues/${issue.id}/requirements/${(r as Requirement & { id?: string }).id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ resolved: !r.resolved }),
-        });
-        showToast({ type: "success", title: "Updated", message: "Requirement status updated." });
-        onRefresh();
-      } catch {
-        // Revert on error
-        showToast({ type: "error", title: "Error", message: "Failed to update requirement. Reverted." });
-        setSelectedReq({ ...optimisticReq, resolved: previousResolved });
-        onRefresh();
-      } finally {
-        setModalOpen(false);
+    (r: Requirement) => {
+      if (!canTick || isRequirementLocked(r) || !r.id) return;
+      if (r.resolved) {
+        // Unticking an already-ticked routine item is immediate + optimistic.
+        void patchReq(issue, r, { resolved: false });
+        return;
       }
+      // Ticking an open (routine or rejected) requirement opens the detail
+      // modal first — qty, unit price, total price, and Approval checkbox.
+      setEditingReq(r);
     },
-    [issue.id, onRefresh, showError, showToast]
-  );
-
-  const resubmitRequirement = useCallback(
-    async (r: Requirement) => {
-      setBusy(true);
-      try {
-        await api(`/api/issues/${issue.id}/requirements/${(r as Requirement & { id?: string }).id}`, {
-          method: "PATCH",
-          body: JSON.stringify({ item: r.item, qty: r.qty }),
-        });
-        onRefresh();
-      } catch (e) {
-        showError(e);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [issue.id, onRefresh, showError]
+    [canTick, issue, patchReq]
   );
 
   const removeRequirement = useCallback(
@@ -233,7 +216,9 @@ export function MaintenanceJobCard({
   const isAssigned = issue.status === "ASSIGNED";
   const isOngoing = issue.status === "ONGOING";
   const isBlocked = issue.status === "PENDING";
-  const unresolvedApproval = issue.requirements.filter((r) => r.needsApproval && !r.resolved).length;
+  const unresolvedApproval = issue.requirements
+    .map((r) => getReq(issue, r))
+    .filter(isPendingPrincipalRequirement).length;
 
   const completeForm = (
     <form
@@ -255,8 +240,8 @@ export function MaintenanceJobCard({
       />
       {unresolvedApproval > 0 && (
         <p className="text-xs text-warning">
-          {unresolvedApproval} approval-flagged requirement(s) unresolved — the job can&apos;t be completed until the
-          purchase team approves them.
+          {unresolvedApproval} requirement(s) awaiting Principal approval — the job can&apos;t be completed until the
+          Principal approves them.
         </p>
       )}
       <div className="flex gap-2">
@@ -329,7 +314,7 @@ export function MaintenanceJobCard({
           checked={reqApproval}
           onChange={(e) => setReqApproval(e.target.checked)}
         />
-        Needs purchase approval
+        Needs Principal approval
       </label>
       <div className="flex gap-2">
         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
@@ -490,82 +475,64 @@ export function MaintenanceJobCard({
           {issue.requirements.length === 0 && (
             <li className="text-xs text-stone">No requirements logged yet.</li>
           )}
-            {issue.requirements.map((r, i) => {
-            const isApproval = !!r.needsApproval;
-            const isApprovalRejected = isApproval && r.approvalStatus === "rejected";
-            const isApprovalApproved = isApproval && r.approvalStatus === "approved";
-            const isPendingPrincipal = isApproval && r.needsPrincipalApproval && !isApprovalApproved && !isApprovalRejected;
-            const isSenior = isApproval && r.seniorApprovalRequired && !isApprovalApproved && !isApprovalRejected;
-            const toggleable = !isApproval;
+            {issue.requirements.map((raw, i) => {
+            const r = getReq(issue, raw);
+            const locked = isRequirementLocked(r) || !canTick || !r.id;
+            const isRejected = isRejectedRequirement(r);
             return (
-              <li key={`${(r as Requirement & { id?: string }).id || i}`} className="flex min-w-0 items-center gap-3 text-sm">
-                {readOnly || !toggleable ? (
+              <li key={r.id || i} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                {locked ? (
                   <RequirementCheck
                     checked={r.resolved}
                     disabled
-                    title={r.resolved ? "Resolved" : "Unresolved"}
+                    title={
+                      isRejected
+                        ? "Rejected — use Resubmit to edit and resend"
+                        : isPendingPrincipalRequirement(r)
+                          ? "Awaiting Principal approval"
+                          : r.approvalStatus === "approved"
+                            ? "Approved by Principal"
+                            : r.resolved
+                              ? "Resolved"
+                              : "Unresolved"
+                    }
                   />
                 ) : (
-                  <span className="cursor-pointer" onClick={() => void toggleRequirement(r)}>
-                    <RequirementCheck
-                      checked={r.resolved}
-                      onToggle={() => void toggleRequirement(r)}
-                      title={r.resolved ? "Mark as unresolved" : "Mark as resolved"}
-                    />
-                  </span>
+                  <RequirementCheck
+                    checked={r.resolved}
+                    onToggle={() => toggleRequirement(r)}
+                    title={
+                      r.resolved
+                        ? "Mark as unresolved"
+                        : isRejected
+                          ? "Edit and resubmit"
+                          : "Enter price & resolve"
+                    }
+                  />
                 )}
                 <span className={`min-w-0 flex-1 truncate ${r.resolved ? "text-slate line-through" : "text-graphite"}`}>
                   {r.item} ×{r.qty}
                 </span>
-                {isApproval && (
-                  isApprovalApproved ? (
-                    <span
-                      className="shrink-0 rounded bg-success-soft px-1.5 py-0.5 text-[10px] font-medium text-success"
-                      title={r.approvalBy?.name ? `Approved by ${r.approvalBy.name}` : "Approved"}
-                    >
-                      Approved · ₹{r.price ?? 0}
-                    </span>
-                  ) : isApprovalRejected ? (
-                    <span
-                      className="shrink-0 rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-medium text-danger"
-                      title={r.rejectReason || "Rejected"}
-                    >
-                      Rejected
-                    </span>
-                  ) : isPendingPrincipal ? (
-                    <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                      Awaiting Principal approval
-                    </span>
-                  ) : isSenior ? (
-                    <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                      Awaiting senior approval
-                    </span>
-                  ) : (
-                    <span className="shrink-0 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                      Awaiting approval
-                    </span>
-                  )
-                )}
-                {isApprovalRejected && !readOnly && (
+                <RequirementStatusBadge requirement={r} />
+                {isRejected && canTick && (
                   <button
                     type="button"
-                    onClick={() => void resubmitRequirement(r)}
-                    disabled={busy}
+                    onClick={() => setEditingReq(r)}
                     className="shrink-0 text-xs font-medium text-accent hover:underline"
                   >
                     Resubmit
                   </button>
                 )}
-                {!readOnly && canRemove && !isApproval && (
+                {canRemove && !isRequirementLocked(r) && (
                   <button
                     type="button"
-                    onClick={() => void removeRequirement(r)}
+                    onClick={() => void removeRequirement(raw)}
                     disabled={busy}
                     aria-label={`Remove requirement ${r.item}`}
                     title="Remove requirement"
                     className="ml-auto shrink-0 rounded p-0.5 text-slate transition-colors hover:bg-danger-soft hover:text-danger"
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden />
+                    <X className="h-[14px] w-[14px]" aria-hidden />
                   </button>
                 )}
               </li>
@@ -574,8 +541,8 @@ export function MaintenanceJobCard({
           </ul>
           {unresolvedApproval > 0 && (
             <p className="mt-2 text-xs text-warning">
-              {unresolvedApproval} approval-flagged item(s) awaiting purchase team approval. The job can&apos;t be
-              completed until they&apos;re approved.
+              {unresolvedApproval} item(s) awaiting Principal approval. The job can&apos;t be completed until the
+              Principal approves them.
             </p>
           )}
         </div>
@@ -632,7 +599,7 @@ export function MaintenanceJobCard({
                       checked={d.needsApproval}
                       onChange={(e) => updateDraft(i, { needsApproval: e.target.checked })}
                     />
-                    Needs purchase approval
+                    Needs Principal approval
                   </label>
                   <button type="button" className="text-xs font-medium text-danger" onClick={() => removeDraft(i)}>
                     Remove
@@ -652,15 +619,17 @@ export function MaintenanceJobCard({
         </div>
       </Modal>
 
-      {selectedReq && (
+      {editingReq && (
         <RequirementDetailModal
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          onSaved={() => void onRefresh()}
-          requirement={selectedReq}
-          issueId={issue.id}
-          userRole={claims?.role || ""}
-          isPurchaseTeam={false}
+          key={editingReq.id ?? editingReq.item}
+          open
+          onClose={() => setEditingReq(null)}
+          onSave={(values) => {
+            void patchReq(issue, editingReq, values);
+          }}
+          requirement={editingReq}
+          canEdit={canTick}
+          purchaseLimit={purchaseLimit}
         />
       )}
     </div>

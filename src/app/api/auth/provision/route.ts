@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebaseAdmin";
 import { json, parseBody, handleError } from "@/lib/api";
-import { requireUserManager, assertMayManageRole } from "@/lib/auth";
+import {
+  requireAdmin,
+  requireUserManager,
+  assertMayManageRole,
+  assertPrincipalUserPatchAllowed,
+} from "@/lib/auth";
 import { clientIp, isRateLimited } from "@/lib/rateLimit";
 import { adminUserCreateSchema, adminUserUpdateSchema } from "@/lib/schemas";
 import { CATEGORY_SCOPED_ROLES, DEPARTMENT_SCOPED_ROLES, isValidDepartment } from "@/lib/constants";
@@ -22,11 +27,11 @@ async function categoryNameOf(categoryId: string): Promise<string> {
  * POST /api/auth/provision — create a user with a role + custom claim.
  * ADMIN or PRINCIPAL. Used by the admin panel; signup for reporters and
  * social sign-ins use the caller-own POST /api/auth/self-provision instead.
- * A principal may not create admin accounts (see assertMayManageRole).
+ * Admin only — principals may only enable/disable existing non-admin accounts.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
-    const actor = await requireUserManager(req);
+    const actor = await requireAdmin(req);
     // POST requires a college (adminUserCreateSchema) — every managed account
     // belongs to exactly one college. PATCH stays on the base schema so a
     // role-only edit may omit it.
@@ -144,8 +149,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 }
 
 /** PATCH /api/auth/provision — update role + claims for an existing user.
- *  ADMIN or PRINCIPAL — this can mint roles and reset any user's password.
- *  A principal may not touch an account whose effective role is `admin`. */
+ *  ADMIN may edit all fields; PRINCIPAL may only toggle `isActive` on non-admin
+ *  accounts (`assertPrincipalUserPatchAllowed` + `assertMayManageRole`). */
 export async function PATCH(req: NextRequest): Promise<NextResponse> {
   try {
     const actor = await requireUserManager(req);
@@ -157,13 +162,18 @@ export async function PATCH(req: NextRequest): Promise<NextResponse> {
     }
     const body = await parseBody(req, adminUserUpdateSchema);
     if (!body.uid) return json({ error: "uid is required." }, 400);
+    assertPrincipalUserPatchAllowed(actor, body as Record<string, unknown>);
 
     // Reject an attempted promotion to admin before any user lookup or write.
     if (body.role) assertMayManageRole(actor, body.role);
 
-    const existing = await adminAuth().getUser(body.uid);
+    const [existing, userDoc] = await Promise.all([
+      adminAuth().getUser(body.uid),
+      db.doc(`users/${body.uid}`).get(),
+    ]);
     const existingClaims = (existing.customClaims ?? {}) as Record<string, unknown>;
-    const effRole: Role = (body.role ?? (existingClaims.role as Role)) as Role;
+    const docRole = userDoc.exists ? (userDoc.data()?.role as Role | undefined) : undefined;
+    const effRole: Role = (body.role ?? (existingClaims.role as Role) ?? docRole) as Role;
     // Re-checked against the EFFECTIVE role so a principal is also blocked from
     // editing or demoting an account that already holds admin.
     assertMayManageRole(actor, effRole);

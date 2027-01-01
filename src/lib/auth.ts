@@ -156,3 +156,26 @@ export function assertMayManageRole(actor: AuthUser, effectiveRole: Role): void 
     throw err;
   }
 }
+
+/**
+ * Principal's only user-account permission is toggling `isActive` on non-admin
+ * users. User creation, deletion, and all profile/role/college/department/
+ * category edits remain admin-only. (Teams & categories keep full permissions
+ * for both roles via `requireUserManager`.)
+ */
+export function assertPrincipalUserPatchAllowed(
+  actor: AuthUser,
+  body: Record<string, unknown>
+): void {
+  if (actor.role !== "principal") return;
+  const extraKeys = Object.keys(body).filter(
+    (k) => k !== "uid" && k !== "isActive" && body[k] !== undefined
+  );
+  if (extraKeys.length > 0 || typeof body.isActive !== "boolean") {
+    const err = new Error(
+      "Principal can only enable or disable non-admin user accounts."
+    ) as Error & { statusCode: number };
+    err.statusCode = 403;
+    throw err;
+  }
+}
