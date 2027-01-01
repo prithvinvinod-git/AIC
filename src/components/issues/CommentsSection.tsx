@@ -43,7 +43,7 @@ function CommentItem({
         }`}
       >
         <Heart
-          className={`h-3.5 w-3.5 ${liked ? "fill-current" : ""}`}
+          className={`h-[14px] w-[14px] ${liked ? "fill-current" : ""}`}
           aria-hidden
         />
         {comment.likes || 0}
@@ -174,7 +174,7 @@ export function CommentsSection({ issueId, comments, onReload }: Props) {
         className="mt-3 w-full rounded-xl border border-dashed border-silver bg-paper px-3 py-2.5 text-left text-sm text-slate transition-colors hover:border-slate hover:text-graphite"
         onClick={() => setOpen(true)}
       >
-        <MessageSquareText className="mr-1.5 inline h-5 w-5 align-[-3px]" aria-hidden />
+        <MessageSquareText className="mr-1.5 inline h-[20px] w-[20px] align-[-3px]" aria-hidden />
         Add a comment…
       </button>
       {items.length > 0 && (
@@ -210,7 +210,7 @@ export function CommentsSection({ issueId, comments, onReload }: Props) {
                 <p className="mt-1 text-sm text-slate">{items.length} total</p>
               </div>
               <button type="button" onClick={() => close()} disabled={busy} className="btn btn-ghost btn-sm" aria-label="Close">
-                <X className="h-3.5 w-3.5" aria-hidden />
+                <X className="h-[14px] w-[14px]" aria-hidden />
               </button>
             </div>
 

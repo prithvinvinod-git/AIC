@@ -69,6 +69,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         categoryId,
         categoryName,
       }))
+      // Allow maintenance heads to see all active category heads across colleges
+      // (college filtering removed — category heads can handle issues cross-college)
       .sort((a, b) => a.name.localeCompare(b.name));
 
     return json({ heads });
