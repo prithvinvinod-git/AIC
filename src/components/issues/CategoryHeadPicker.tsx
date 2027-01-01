@@ -31,6 +31,7 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
     issue.routing?.categoryHeadUid || ""
   );
   const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const loadingRef = useRef(false);
 
   useEffect(() => {
@@ -48,6 +49,7 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
         const hs = headRes.heads || [];
         setCategories(cats);
         setHeads(hs);
+        setError(null);
 
         const aiMatch = cats.find((c) => c.name === issue.aiSuggestion?.category);
         const initialCatId = issue.routing?.categoryId || aiMatch?.id || "";
@@ -67,7 +69,11 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
 
         setLoaded(true);
       })
-      .catch(() => undefined)
+      .catch((err) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "Failed to load categories or category heads");
+        setLoaded(true); // Set loaded to true even on error so UI doesn't hang
+      })
       .finally(() => {
         loadingRef.current = false;
       });
@@ -113,6 +119,7 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
     selectCategory,
     selectHead,
     loaded,
+    error,
   };
 }
 
@@ -121,7 +128,7 @@ export function CategoryHeadPickerFields({
 }: {
   picker: ReturnType<typeof useCategoryHeadPicker>;
 }) {
-  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead, loaded } = picker;
+  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead, loaded, error } = picker;
   const knownHead = heads.some((h) => h.uid === categoryHeadUid);
 
   if (!loaded) {
@@ -137,6 +144,30 @@ export function CategoryHeadPickerFields({
           Category
           <select className="input mt-1 w-full" disabled>
             <option value="">Loading categories…</option>
+          </select>
+        </label>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          <p className="font-medium">Failed to load data</p>
+          <p className="mt-1 text-xs opacity-90">{error}</p>
+          <p className="mt-1 text-xs opacity-70">Check your internet connection or contact admin.</p>
+        </div>
+        <label className="text-xs font-medium text-slate">
+          Category head <span className="font-normal text-slate/70">(who handles this)</span>
+          <select className="input mt-1 w-full" disabled>
+            <option value="">Failed to load</option>
+          </select>
+        </label>
+        <label className="text-xs font-medium text-slate">
+          Category
+          <select className="input mt-1 w-full" disabled>
+            <option value="">Failed to load</option>
           </select>
         </label>
       </div>
