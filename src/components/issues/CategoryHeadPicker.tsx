@@ -121,8 +121,27 @@ export function CategoryHeadPickerFields({
 }: {
   picker: ReturnType<typeof useCategoryHeadPicker>;
 }) {
-  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead } = picker;
+  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead, loaded } = picker;
   const knownHead = heads.some((h) => h.uid === categoryHeadUid);
+
+  if (!loaded) {
+    return (
+      <div className="flex flex-col gap-2">
+        <label className="text-xs font-medium text-slate">
+          Category head <span className="font-normal text-slate/70">(who handles this)</span>
+          <select className="input mt-1 w-full" disabled>
+            <option value="">Loading category heads…</option>
+          </select>
+        </label>
+        <label className="text-xs font-medium text-slate">
+          Category
+          <select className="input mt-1 w-full" disabled>
+            <option value="">Loading categories…</option>
+          </select>
+        </label>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">
