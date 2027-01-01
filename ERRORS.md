@@ -130,7 +130,7 @@ Firestore `snap.data()` **does not contain an `id` field** (`id` is on `snap.id`
   - `src/lib/notifications.ts:116` — fallback link for notifications now safe.
   - Purchase-record `id` handled via the new `E-004` routes (`principal-approve`/`principal-reject`/PATCH `[reqId]`).
 - Files changed: `src/lib/issueMachine.ts`, `src/lib/transition.ts`, `src/lib/autoClose.ts`, `src/lib/staleCritical.ts`, `src/lib/ai/slaExplain.ts`, `src/lib/notifications.ts`, `src/lib/email/index.ts`.
-- Commit: local (unpushed) — follows the `E-004` batch commit.
+- Commit: `9756198`
 
 ---
 
@@ -164,7 +164,7 @@ In `src/app/(app)/issues/[id]/page.tsx`:
   - Scroll close: capture-phase `window.addEventListener("scroll", ..., { passive: true, capture: true })` closes on inner scroll containers too.
   - Only mounts when `issue.id` is truthy.
 - Files changed: `src/app/(app)/issues/[id]/page.tsx`.
-- Commit: local (unpushed) — follows the `E-004` batch commit.
+- Commit: `9756198`
 
 ---
 
@@ -198,7 +198,7 @@ In `src/app/(app)/issues/[id]/page.tsx`:
 - Implemented server enforcement in `src/lib/auth.ts` (`assertPrincipalUserPatchAllowed`, used by `/api/admin/users` PATCH) and `src/app/api/admin/users/route.ts` (DELETE → admin-only, PATCH → validated).
 - Admin UI (`src/app/(app)/admin/page.tsx`) now conditionally disables/hides controls for principal while keeping `isActive` toggle for non-admin users.
 - Files changed: `src/lib/auth.ts`, `src/app/api/admin/users/route.ts`, `src/app/(app)/admin/page.tsx`.
-- Commit: local (unpushed) — follows the `E-004` batch commit.
+- Commit: `9756198`
 
 ---
 
@@ -252,7 +252,7 @@ In `src/app/(app)/issues/[id]/page.tsx`:
 - Files changed (new): `src/lib/requirements.ts`, `src/lib/roleFeeds.ts`, `src/hooks/useOptimisticRequirements.ts`, `src/hooks/usePurchaseLimit.ts`, `src/components/issues/RequirementStatusBadge.tsx`, `src/components/issues/RequirementDetailModal.tsx` (rewrite), `src/components/purchases/RequirementApprovalControls.tsx`, `src/components/purchases/PrincipalPurchaseApprovalCard.tsx`.
 - Files changed (updated): `src/lib/schemas.ts`, `src/lib/purchase.ts`, `src/lib/types.ts` (comments), `src/app/api/config/purchase-limit/route.ts`, `src/lib/issueMachine.ts`, `src/app/api/issues/route.ts`, `src/app/api/issues/[id]/requirements/[reqId]/route.ts`, `src/app/api/issues/[id]/requirements/route.ts`, `src/app/api/issues/[id]/requirements/[reqId]/principal-approve/route.ts`, `src/app/api/issues/[id]/requirements/[reqId]/principal-reject/route.ts`, `src/components/issues/MaintenanceJobCard.tsx`, `src/components/issues/IssueActions.tsx` (RequirementsPanel), `src/app/(app)/purchase/page.tsx`, `src/app/(app)/approvals/page.tsx`, `src/components/AppShell.tsx`, `src/lib/clientApi.ts` (onWrite timing).
 - Deleted: `requirements/[reqId]/{approve,reject,senior-approve,senior-reject}` folders, `src/components/purchases/SeniorPurchaseApprovalCard.tsx`.
-- Commit: local (unpushed).
+- Commit: `9756198`
 
 ---
 
@@ -326,7 +326,7 @@ All 14 non-baseline warnings in `src` resolved; `npx eslint src` now shows only 
 - **`src/components/issues/MaintenanceJobCard.tsx` (L195)**: Kept `showError` in `useCallback` deps for all callbacks (fixes its eslint warning).
 - **`src/components/issues/RequirementDetailModal.tsx` (L27–28)**: Removed unused props `userRole`, `isPurchaseTeam` (modal now receives only `requirement`, `canEdit`, `purchaseLimit`, `onSave`, `onClose`).
 - Files changed: all above + `src/hooks/useOptimisticRequirements.ts`, `src/hooks/usePurchaseLimit.ts`, `src/components/issues/RequirementStatusBadge.tsx`, `src/components/purchases/RequirementApprovalControls.tsx`, `src/components/purchases/PrincipalPurchaseApprovalCard.tsx`, `src/lib/requirements.ts`, `src/lib/roleFeeds.ts`, `src/lib/clientApi.ts` (onWrite immediate emit).
-- Commit: local (unpushed) — follows the `E-004` batch commit.
+- Commit: `9756198`
 
 ---
 
