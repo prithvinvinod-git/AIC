@@ -2,9 +2,7 @@
 
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { useEffect, useRef, useState } from "react";
-import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { getClientDb } from "@/lib/firebase";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { api } from "@/lib/clientApi";
 import { playBeep, soundEnabled } from "@/lib/soundPref";
@@ -14,14 +12,22 @@ export interface NotificationItem extends Notification {
   id: string;
 }
 
+const POLL_INTERVAL_MS = 15_000;
+
 /**
- * Live, real-time view of the current user's notifications via a Firestore
- * `onSnapshot` listener on `notifications/{uid}/items` (owner-only reads are
- * permitted by the security rules). Marking reads still goes through the
- * `POST /api/notifications` route, which stays the source of truth for writes.
+ * Live view of the current user's notifications, refreshed from our own
+ * `/api/notifications` route every 15s (while the tab is visible) and on window
+ * focus / tab switch, plus after marking items read.
  *
- * `onNew` fires with the genuinely-new notifications whenever they arrive while
- * the tab is visible — the same detection that drives the beep.
+ * Deliberately uses the same-origin REST endpoint rather than a client-side
+ * Firestore `onSnapshot` `Listen` stream: browser ad-blockers / privacy shields
+ * routinely block `firestore.googleapis.com/.../Listen/channel`, which produced
+ * endless `WebChannelConnection RPC 'Listen' stream transport errored` console
+ * errors. Going through `/api/notifications` also enforces server-side auth and
+ * active-account checks and respects the offline cache layer.
+ *
+ * `onNew` fires with genuinely-new notifications whenever they arrive while the
+ * tab is visible — driving the beep and in-app toast/banner alerts.
  */
 export function useNotifications(onNew?: (items: NotificationItem[]) => void) {
   const { user } = useAuth();
@@ -34,6 +40,31 @@ export function useNotifications(onNew?: (items: NotificationItem[]) => void) {
     onNewRef.current = onNew;
   });
 
+  const refresh = useCallback(async (allowNotify: boolean) => {
+    const res = await api<{ notifications: Notification[]; unread: number }>(
+      "/api/notifications",
+      {},
+      { force: true }
+    );
+    const list: NotificationItem[] = (res.notifications || []).map((n, i) => ({
+      ...n,
+      id: n.id || String(i),
+    }));
+    const ids = new Set(list.map((n) => n.id));
+    const initialized = seenIds.current !== null;
+    if (allowNotify && initialized) {
+      const known = seenIds.current!;
+      const fresh = list.filter((n) => !known.has(n.id));
+      if (fresh.length > 0 && !document.hidden) {
+        if (soundEnabled()) playBeep();
+        onNewRef.current?.(fresh);
+      }
+    }
+    seenIds.current = ids;
+    setItems(list);
+    setUnread(res.unread ?? list.filter((n) => !n.isRead).length);
+  }, []);
+
   useEffect(() => {
     if (!user) {
       setItems(null);
@@ -43,55 +74,35 @@ export function useNotifications(onNew?: (items: NotificationItem[]) => void) {
     }
 
     seenIds.current = null;
+    let stopped = false;
 
-    const db = getClientDb();
-    const q = query(
-      collection(db, "notifications", user.uid, "items"),
-      orderBy("at", "desc"),
-      limit(50)
-    );
+    const run = (allowNotify: boolean) => {
+      if (stopped) return;
+      refresh(allowNotify).catch(() => {
+        if (stopped) return;
+        // Keep existing list on transient errors; only settle to [] if empty.
+        setItems((prev) => prev ?? []);
+      });
+    };
 
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list: NotificationItem[] = snap.docs.map((d) => ({
-          id: d.id,
-          ...(d.data() as Omit<Notification, "id">),
-        }));
-        const ids = new Set(list.map((n) => n.id));
-        const initialized = seenIds.current !== null;
-        if (initialized) {
-          const fresh = list.filter((n) => !seenIds.current!.has(n.id));
-          if (fresh.length > 0 && !document.hidden) {
-            if (soundEnabled()) playBeep();
-            onNewRef.current?.(fresh);
-          }
-        }
-        seenIds.current = ids;
-        setItems(list);
-        setUnread(list.filter((n) => !n.isRead).length);
-      },
-      // If the live listener fails (rules/permissions hiccup), fall back to
-      // the REST API so the bell still works.
-      () => {
-        api<{ notifications: Notification[]; unread: number }>("/api/notifications")
-          .then((res) => {
-            const list = res.notifications.map((n) => ({
-              id: n.id || "",
-              ...n,
-            }));
-            setItems(list);
-            setUnread(res.unread);
-          })
-          .catch(() => {
-            setItems([]);
-            setUnread(0);
-          });
-      }
-    );
+    run(true);
+    const timer = setInterval(() => {
+      if (!document.hidden) run(true);
+    }, POLL_INTERVAL_MS);
 
-    return unsub;
-  }, [user]);
+    const onWake = () => {
+      if (!document.hidden) run(true);
+    };
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", onWake);
+
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", onWake);
+    };
+  }, [user, refresh]);
 
   const markRead = async (id: string) => {
     setItems((prev) => prev?.map((n) => (n.id === id ? { ...n, isRead: true } : n)) ?? prev);

@@ -62,15 +62,12 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         };
       })
       .filter((h) => h.isActive)
-      .filter((h) => !user.college || !h.college || h.college === user.college)
       .map(({ uid, name, categoryId, categoryName }) => ({
         uid,
         name,
         categoryId,
         categoryName,
       }))
-      // Allow maintenance heads to see all active category heads across colleges
-      // (college filtering removed — category heads can handle issues cross-college)
       .sort((a, b) => a.name.localeCompare(b.name));
 
     return json({ heads });

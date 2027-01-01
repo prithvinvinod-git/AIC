@@ -73,19 +73,71 @@ export function setOfflineStoreEnabled(v: boolean) {
   enabled = v;
 }
 
+const DB_OPEN_TIMEOUT_MS = 2_000;
+const DB_REQ_TIMEOUT_MS = 2_500;
+
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+  const p = new Promise<IDBDatabase>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("IndexedDB open timed out (blocked or virtualized by an extension?)"));
+    }, DB_OPEN_TIMEOUT_MS);
+
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (e) {
+      clearTimeout(timer);
+      settled = true;
+      reject(e);
+      return;
+    }
+
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(KV)) db.createObjectStore(KV);
       if (!db.objectStoreNames.contains(WRITES)) db.createObjectStore(WRITES);
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const database = req.result;
+      if (settled) {
+        database.close();
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      // Never block other tabs' upgrades (important with multiple role tabs open).
+      database.onversionchange = () => {
+        database.close();
+        if (dbPromise === p) dbPromise = null;
+      };
+      database.onclose = () => {
+        if (dbPromise === p) dbPromise = null;
+      };
+      resolve(database);
+    };
+    req.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(req.error ?? new Error("IndexedDB open failed"));
+    };
+    req.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(new Error("IndexedDB open blocked by another session/tab"));
+    };
   });
-  return dbPromise;
+  dbPromise = p;
+  // Don't cache a rejected open forever — allow a later retry.
+  p.catch(() => {
+    if (dbPromise === p) dbPromise = null;
+  });
+  return p;
 }
 
 function objStore(store: string, mode: IDBTransactionMode): Promise<IDBObjectStore> {
@@ -94,8 +146,17 @@ function objStore(store: string, mode: IDBTransactionMode): Promise<IDBObjectSto
 
 function reqAsPromise<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
+    const timer = setTimeout(() => {
+      reject(new Error("IndexedDB request timed out"));
+    }, DB_REQ_TIMEOUT_MS);
+    r.onsuccess = () => {
+      clearTimeout(timer);
+      resolve(r.result);
+    };
+    r.onerror = () => {
+      clearTimeout(timer);
+      reject(r.error);
+    };
   });
 }
 

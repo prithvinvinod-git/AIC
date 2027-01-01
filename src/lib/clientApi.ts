@@ -144,12 +144,28 @@ export async function api<T = unknown>(
   // ---- mutations ----
   if (method !== "GET") {
     if (!opts.fromQueue) {
-      await enqueueWrite({
-        url: path,
-        init,
-        method,
-        enqueuedAt: Date.now(),
-      });
+      // Best-effort offline queue persistence: never hold up the actual network
+      // mutation behind IndexedDB (which browser session-isolator extensions can
+      // block or virtualize).
+      let queueTimedOut = false;
+      await Promise.race([
+        enqueueWrite({
+          url: path,
+          init,
+          method,
+          enqueuedAt: Date.now(),
+        }).then((item) => {
+          // If we already sent the mutation without waiting for IndexedDB, remove
+          // the late-persisted queue copy so it never replays as a duplicate.
+          if (queueTimedOut) void dropWrite(item.id);
+        }),
+        new Promise((resolve) =>
+          setTimeout(() => {
+            queueTimedOut = true;
+            resolve(undefined);
+          }, 1_000)
+        ),
+      ]);
     }
     try {
       const res = await request<T>(path, init, false);

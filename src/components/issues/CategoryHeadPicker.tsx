@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/clientApi";
 import type { Issue } from "@/lib/types";
 
@@ -32,16 +32,19 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
   );
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const loadingRef = useRef(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useEffect(() => {
-    if (!enabled || loaded || loadingRef.current) return;
-    loadingRef.current = true;
+    if (!enabled) return;
+    // Each effect invocation owns its own cancellation flag. Do NOT gate with a
+    // shared ref (`loadingRef`): React StrictMode runs effect → cleanup → effect,
+    // which used to cancel the first fetch while the second skipped starting,
+    // leaving `loaded` false ("Loading…") forever.
     let cancelled = false;
 
     Promise.all([
-      api<{ categories: CategoryOption[] }>("/api/categories"),
-      api<{ heads: CategoryHeadOption[] }>("/api/category-heads"),
+      api<{ categories: CategoryOption[] }>("/api/categories", {}, { force: true }),
+      api<{ heads: CategoryHeadOption[] }>("/api/category-heads", {}, { force: true }),
     ])
       .then(([catRes, headRes]) => {
         if (cancelled) return;
@@ -72,10 +75,7 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
       .catch((err) => {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : "Failed to load categories or category heads");
-        setLoaded(true); // Set loaded to true even on error so UI doesn't hang
-      })
-      .finally(() => {
-        loadingRef.current = false;
+        setLoaded(true);
       });
 
     return () => {
@@ -83,12 +83,18 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
     };
   }, [
     enabled,
-    loaded,
+    retryNonce,
     issue.id,
     issue.routing?.categoryId,
     issue.routing?.categoryHeadUid,
     issue.aiSuggestion?.category,
   ]);
+
+  const reload = useCallback(() => {
+    setLoaded(false);
+    setError(null);
+    setRetryNonce((n) => n + 1);
+  }, []);
 
   const selectCategory = useCallback(
     (nextCategoryId: string) => {
@@ -120,6 +126,7 @@ export function useCategoryHeadPicker(issue: Issue, enabled = true) {
     selectHead,
     loaded,
     error,
+    reload,
   };
 }
 
@@ -128,7 +135,7 @@ export function CategoryHeadPickerFields({
 }: {
   picker: ReturnType<typeof useCategoryHeadPicker>;
 }) {
-  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead, loaded, error } = picker;
+  const { categories, heads, categoryId, categoryHeadUid, selectCategory, selectHead, loaded, error, reload } = picker;
   const knownHead = heads.some((h) => h.uid === categoryHeadUid);
 
   if (!loaded) {
@@ -157,6 +164,13 @@ export function CategoryHeadPickerFields({
           <p className="font-medium">Failed to load data</p>
           <p className="mt-1 text-xs opacity-90">{error}</p>
           <p className="mt-1 text-xs opacity-70">Check your internet connection or contact admin.</p>
+          <button
+            type="button"
+            className="btn btn-sm mt-2 bg-paper text-danger"
+            onClick={reload}
+          >
+            Retry loading
+          </button>
         </div>
         <label className="text-xs font-medium text-slate">
           Category head <span className="font-normal text-slate/70">(who handles this)</span>
